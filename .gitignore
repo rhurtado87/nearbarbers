@@ -1,0 +1,39 @@
+# .gitignore for NearBarbers
+
+# Gradle
+.gradle/
+build/
+*.apk
+*.ap_
+*.dex
+
+# Android Studio
+.idea/
+.DS_Store
+*.iml
+*.iws
+*.ipr
+*.swp
+*.swo
+*~
+.classpath
+.project
+.settings/
+local.properties
+
+# Firebase Configuration (IMPORTANT - Keep Secure)
+google-services.json
+**/*google-services.json
+
+# Build outputs
+/dist/
+/out/
+/bin/
+
+# IDE
+.vscode/
+Thumbs.db
+
+# Temporary files
+*.tmp
+*.log
