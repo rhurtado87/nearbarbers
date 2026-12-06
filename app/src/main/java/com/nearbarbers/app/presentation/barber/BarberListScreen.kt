@@ -23,7 +23,9 @@ import java.util.Locale
 fun BarberListScreen(
     viewModel: BarberViewModel = hiltViewModel(),
     onBarberSelected: (Barber) -> Unit,
+    onNavigateBack: () -> Unit,
     onNavigateToHome: () -> Unit,
+    onNavigateToDashboard: () -> Unit = {},
     onNavigateToProfile: () -> Unit,
     onNavigateToHistory: () -> Unit,
     onNavigateToShop: () -> Unit,
@@ -38,7 +40,9 @@ fun BarberListScreen(
             NearBarbersTopBar(
                 title = "Find Barbers",
                 subtitle = "Select your preferred barber",
+                onNavigateBack = onNavigateBack,
                 onNavigateToHome = onNavigateToHome,
+                onNavigateToDashboard = onNavigateToDashboard,
                 onNavigateToProfile = onNavigateToProfile,
                 onNavigateToHistory = onNavigateToHistory,
                 onNavigateToShop = onNavigateToShop,
@@ -54,7 +58,6 @@ fun BarberListScreen(
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
 
-                // ✅ SEARCH BAR
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -64,7 +67,12 @@ fun BarberListScreen(
                     OutlinedTextField(
                         value = uiState.searchQuery,
                         onValueChange = { viewModel.onSearchQueryChange(it) },
-                        placeholder = { Text("City, County or Zip Code") },
+                        placeholder = {
+                            Text(
+                                "Search name, location, or service (e.g. Haircut)",
+                                color = Color(0xFF888888)
+                            )
+                        },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                         colors = OutlinedTextFieldDefaults.colors(
@@ -75,9 +83,33 @@ fun BarberListScreen(
                             cursorColor = Color(0xFF4CAF50)
                         )
                     )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Start,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        FilterChip(
+                            selected = uiState.availableOnly,
+                            onClick = {
+                                viewModel.onAvailableOnlyChange(!uiState.availableOnly)
+                            },
+                            label = {
+                                Text(
+                                    "Available only",
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = Color(0xFF2D5016),
+                                selectedLabelColor = Color.White,
+                                containerColor = Color(0xFF2A2A2A),
+                                labelColor = Color(0xFFB0B0B0)
+                            )
+                        )
+                    }
                 }
 
-                // ✅ CONTENT AREA
                 when {
                     isLoading -> {
                         Box(

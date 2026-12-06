@@ -2,9 +2,7 @@ package com.nearbarbers.app.di
 
 import com.nearbarbers.app.data.barber.BarberRemoteDataSource
 import com.nearbarbers.app.data.barber.BarberRepositoryImpl
-import com.nearbarbers.app.domain.barber.BarberRepository
-import com.nearbarbers.app.domain.barber.GetBarbersUseCase
-import com.nearbarbers.app.domain.barber.GetBarbersFilteredUseCase
+import com.nearbarbers.app.domain.barber.*
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -36,4 +34,22 @@ object BarberModule {
     fun provideGetBarbersFilteredUseCase(
         barberRepository: BarberRepository
     ): GetBarbersFilteredUseCase = GetBarbersFilteredUseCase(barberRepository)
+
+    @Provides
+    @Singleton
+    fun provideUpdateWorkingStatusUseCase(
+        barberRepository: BarberRepository
+    ): UpdateWorkingStatusUseCase = UpdateWorkingStatusUseCase(barberRepository)
+
+    @Provides
+    @Singleton
+    fun provideAddGalleryImageUseCase(
+        barberRepository: BarberRepository
+    ): AddGalleryImageUseCase = AddGalleryImageUseCase(barberRepository)
+
+    @Provides
+    @Singleton
+    fun provideUpdateBarberServicesUseCase(
+        barberRepository: BarberRepository
+    ): UpdateBarberServicesUseCase = UpdateBarberServicesUseCase(barberRepository)
 }

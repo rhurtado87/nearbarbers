@@ -4,6 +4,7 @@ import androidx.lifecycle.viewModelScope
 import com.nearbarbers.app.core.base.BaseViewModel
 import com.nearbarbers.app.core.utils.AuthErrorMapper
 import com.nearbarbers.app.domain.auth.SignUpUseCase
+import com.nearbarbers.app.domain.auth.UserRole
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -15,7 +16,9 @@ data class SignUpUiState(
     val email: String = "",
     val password: String = "",
     val confirmPassword: String = "",
-    val isSignedUp: Boolean = false
+    val selectedRole: UserRole = UserRole.CLIENT,
+    val isSignedUp: Boolean = false,
+    val completedRole: UserRole? = null
 )
 
 @HiltViewModel
@@ -41,6 +44,10 @@ class SignUpViewModel @Inject constructor(
         clearError()
     }
 
+    fun onRoleChanged(role: UserRole) {
+        _uiState.update { it.copy(selectedRole = role) }
+    }
+
     fun onSignUpClicked() {
         val current = _uiState.value
 
@@ -53,12 +60,14 @@ class SignUpViewModel @Inject constructor(
             setLoading(true)
             clearError()
 
-            val result = signUpUseCase(current.email, current.password)
+            val result = signUpUseCase(current.email, current.password, current.selectedRole)
 
             result
                 .onSuccess {
                     setLoading(false)
-                    _uiState.update { it.copy(isSignedUp = true) }
+                    _uiState.update {
+                        it.copy(isSignedUp = true, completedRole = current.selectedRole)
+                    }
                 }
                 .onFailure { error ->
                     setLoading(false)

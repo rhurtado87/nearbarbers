@@ -14,7 +14,9 @@ import com.nearbarbers.app.core.components.NearBarbersTopBar
 @Composable
 fun ConfirmationScreen(
     onNewBooking: () -> Unit,
+    onNavigateBack: () -> Unit,
     onNavigateToHome: () -> Unit,
+    onNavigateToDashboard: () -> Unit,
     onNavigateToProfile: () -> Unit,
     onNavigateToHistory: () -> Unit,
     onNavigateToShop: () -> Unit,
@@ -24,7 +26,9 @@ fun ConfirmationScreen(
         topBar = {
             NearBarbersTopBar(
                 title = "Confirmation",
+                onNavigateBack = onNavigateBack,
                 onNavigateToHome = onNavigateToHome,
+                onNavigateToDashboard = onNavigateToDashboard,
                 onNavigateToProfile = onNavigateToProfile,
                 onNavigateToHistory = onNavigateToHistory,
                 onNavigateToShop = onNavigateToShop,

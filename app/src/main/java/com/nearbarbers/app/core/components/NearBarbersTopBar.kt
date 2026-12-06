@@ -3,6 +3,7 @@ package com.nearbarbers.app.core.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -16,7 +17,9 @@ import androidx.compose.ui.text.font.FontWeight
 fun NearBarbersTopBar(
     title: String,
     subtitle: String? = null,
+    onNavigateBack: (() -> Unit)? = null,
     onNavigateToHome: () -> Unit,
+    onNavigateToDashboard: () -> Unit = {},
     onNavigateToProfile: () -> Unit,
     onNavigateToHistory: () -> Unit,
     onNavigateToShop: () -> Unit,
@@ -25,6 +28,17 @@ fun NearBarbersTopBar(
     var showMenu by remember { mutableStateOf(false) }
 
     TopAppBar(
+        navigationIcon = {
+            if (onNavigateBack != null) {
+                IconButton(onClick = onNavigateBack) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back",
+                        tint = Color.White
+                    )
+                }
+            }
+        },
         title = {
             Column {
                 Text(
@@ -59,6 +73,14 @@ fun NearBarbersTopBar(
                     onDismissRequest = { showMenu = false },
                     modifier = Modifier.background(Color(0xFF2A2A2A))
                 ) {
+                    DropdownMenuItem(
+                        text = { Text("Dashboard", color = Color.White) },
+                        leadingIcon = { Icon(Icons.Default.Dashboard, contentDescription = null, tint = Color.White) },
+                        onClick = { 
+                            showMenu = false
+                            onNavigateToDashboard()
+                        }
+                    )
                     DropdownMenuItem(
                         text = { Text("Find Barbers", color = Color.White) },
                         leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = Color.White) },

@@ -1,5 +1,6 @@
 package com.nearbarbers.app.presentation.barber
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -20,6 +21,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -42,7 +44,8 @@ val ShieldShape = GenericShape { size, _ ->
 fun BarberProfileScreen(
     barber: Barber,
     onNavigateBack: () -> Unit,
-    onBookNow: () -> Unit
+    onBookNow: () -> Unit,
+    isPreview: Boolean = false
 ) {
     Box(modifier = Modifier.fillMaxSize().background(Color(0xFF0F0F0F))) {
         Column(
@@ -50,15 +53,19 @@ fun BarberProfileScreen(
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
         ) {
-            // ✅ TOP HERO SECTION
-            Box(modifier = Modifier.fillMaxWidth().height(450.dp)) {
-                // Main background image
-                AsyncImage(
-                    model = if (barber.galleryUrls.isNotEmpty()) barber.galleryUrls.first() else null,
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop
-                )
+            // ✅ HERO SECTION (Cover Image)
+            Box(modifier = Modifier.fillMaxWidth().height(300.dp)) {
+                // Background cover image
+                if (barber.coverImageUrl != null) {
+                    AsyncImage(
+                        model = barber.coverImageUrl,
+                        contentDescription = "Cover Image",
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop
+                    )
+                } else {
+                    Box(modifier = Modifier.fillMaxSize().background(Color(0xFF1E1E1E)))
+                }
 
                 // Dark Gradient overlay
                 Box(
@@ -66,8 +73,8 @@ fun BarberProfileScreen(
                         .fillMaxSize()
                         .background(
                             Brush.verticalGradient(
-                                colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.9f)),
-                                startY = 400f
+                                colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.8f)),
+                                startY = 150f
                             )
                         )
                 )
@@ -82,89 +89,141 @@ fun BarberProfileScreen(
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
                 }
 
-                // Profile Info Row (Shield + Name + Badges)
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(16.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth()
+                // Preview Badge
+                if (isPreview) {
+                    Surface(
+                        modifier = Modifier
+                            .padding(top = 48.dp, end = 16.dp)
+                            .align(Alignment.TopEnd),
+                        color = Color(0xFF4CAF50).copy(alpha = 0.8f),
+                        shape = RoundedCornerShape(16.dp)
                     ) {
-                        // Shield Profile Pic
-                        Box(
-                            modifier = Modifier
-                                .size(90.dp)
-                                .clip(ShieldShape)
-                                .border(2.dp, Color.White.copy(alpha = 0.8f), ShieldShape)
-                        ) {
+                        Text(
+                            text = "PREVIEW MODE",
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold
+                            )
+                        )
+                    }
+                }
+            }
+
+            // ✅ PROFILE INFO SECTION (Overlapping Hero)
+            Column(
+                modifier = Modifier
+                    .offset(y = (-50).dp)
+                    .padding(horizontal = 16.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.Bottom,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    // Shield Profile Pic with border to pop from cover
+                    Box(
+                        modifier = Modifier
+                            .size(100.dp)
+                            .clip(ShieldShape)
+                            .background(Color(0xFF0F0F0F), ShieldShape)
+                            .padding(2.dp)
+                            .border(3.dp, Color(0xFF0F0F0F), ShieldShape)
+                            .clip(ShieldShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (barber.profileImageUrl != null) {
                             AsyncImage(
-                                model = if (barber.galleryUrls.size > 1) barber.galleryUrls[1] else barber.galleryUrls.firstOrNull(),
-                                contentDescription = null,
+                                model = barber.profileImageUrl,
+                                contentDescription = "Profile Picture",
                                 modifier = Modifier.fillMaxSize(),
                                 contentScale = ContentScale.Crop
                             )
-                        }
-
-                        Spacer(modifier = Modifier.width(16.dp))
-
-                        Column {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = barber.name,
-                                    style = MaterialTheme.typography.headlineSmall.copy(
-                                        color = Color.White,
-                                        fontWeight = FontWeight.Bold,
-                                        letterSpacing = 0.5.sp
-                                    )
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
+                        } else {
+                            Box(modifier = Modifier.fillMaxSize().background(Color(0xFF2A2A2A)), contentAlignment = Alignment.Center) {
                                 Icon(
-                                    Icons.Default.CheckCircle,
-                                    contentDescription = "Verified",
-                                    tint = Color(0xFF4CAF50),
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.height(8.dp))
-
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Surface(
-                                    color = Color(0xFF388E3C).copy(alpha = 0.9f),
-                                    shape = RoundedCornerShape(4.dp)
-                                ) {
-                                    Text(
-                                        text = "Pro Barber",
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                        style = MaterialTheme.typography.labelLarge.copy(
-                                            color = Color.White,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Icon(Icons.Default.Star, contentDescription = null, tint = Color(0xFFFFD700), modifier = Modifier.size(20.dp))
-                                Text(
-                                    text = String.format(Locale.getDefault(), "%.1f", barber.rating),
-                                    style = MaterialTheme.typography.titleMedium.copy(color = Color.White, fontWeight = FontWeight.Bold)
+                                    imageVector = Icons.Default.Person,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(48.dp),
+                                    tint = Color.Gray
                                 )
                             }
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(20.dp))
+                    Spacer(modifier = Modifier.width(16.dp))
 
-                    // Experience & Specialties
-                    Text("• 10 Years Experience", color = Color.White.copy(alpha = 0.9f), fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text("• ${barber.specialty}", color = Color.White.copy(alpha = 0.9f), fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Column(modifier = Modifier.padding(bottom = 8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = barber.name,
+                                style = MaterialTheme.typography.headlineSmall.copy(
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.5.sp
+                                )
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Icon(
+                                Icons.Default.CheckCircle,
+                                contentDescription = "Verified",
+                                tint = Color(0xFF4CAF50),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Text(
+                            text = barber.specialty,
+                            style = MaterialTheme.typography.bodyMedium.copy(color = Color.Gray)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // Stats Row
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Start,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Default.Star, contentDescription = null, tint = Color(0xFFFFD700), modifier = Modifier.size(20.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = String.format(Locale.getDefault(), "%.1f", barber.rating),
+                        style = MaterialTheme.typography.titleMedium.copy(color = Color.White, fontWeight = FontWeight.Bold)
+                    )
+                    Spacer(modifier = Modifier.width(16.dp))
+                    Surface(
+                        color = Color(0xFF388E3C).copy(alpha = 0.2f),
+                        shape = RoundedCornerShape(4.dp),
+                        border = BorderStroke(1.dp, Color(0xFF388E3C))
+                    ) {
+                        Text(
+                            text = "Professional",
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                            style = MaterialTheme.typography.labelMedium.copy(color = Color(0xFF4CAF50), fontWeight = FontWeight.Bold)
+                        )
+                    }
                 }
             }
 
+            // ✅ ABOUT / BIO SECTION
+            if (barber.bio.isNotBlank()) {
+                Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    Text(
+                        text = "About",
+                        style = MaterialTheme.typography.titleLarge.copy(color = Color.White, fontWeight = FontWeight.Bold)
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = barber.bio,
+                        style = MaterialTheme.typography.bodyMedium.copy(color = Color(0xFFB0B0B0), lineHeight = 22.sp)
+                    )
+                }
+                Spacer(modifier = Modifier.height(24.dp))
+            }
+
             // ✅ PORTFOLIO SECTION
-            Column(modifier = Modifier.padding(16.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 16.dp)) {
                 Text(
                     text = "Portfolio",
                     style = MaterialTheme.typography.titleLarge.copy(color = Color.White, fontWeight = FontWeight.Bold)
@@ -176,8 +235,7 @@ fun BarberProfileScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    // Display up to 3 portfolio items
-                    val portfolioImages = barber.galleryUrls.drop(1).take(3)
+                    val portfolioImages = barber.galleryUrls.take(3)
                     portfolioImages.forEach { url ->
                         AsyncImage(
                             model = url,
@@ -190,7 +248,6 @@ fun BarberProfileScreen(
                         )
                     }
                     
-                    // Fill remaining slots if less than 3 images
                     repeat(3 - portfolioImages.size) {
                         Box(
                             modifier = Modifier
@@ -224,7 +281,6 @@ fun BarberProfileScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(text = service.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                                Text(text = "${service.durationMinutes} mins", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
                             }
                             Text(
                                 text = String.format(Locale.getDefault(), "$%.2f", service.price),
@@ -240,22 +296,32 @@ fun BarberProfileScreen(
             Spacer(modifier = Modifier.height(100.dp))
         }
 
-        // ✅ BOOK NOW BUTTON
+        // ✅ FOOTER BUTTON
         Surface(
             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
             color = Color.Black.copy(alpha = 0.8f),
             shadowElevation = 8.dp
         ) {
-            Button(
-                onClick = onBookNow,
-                modifier = Modifier
-                    .padding(16.dp)
-                    .fillMaxWidth()
-                    .height(56.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4CAF50)),
-                shape = RoundedCornerShape(14.dp)
-            ) {
-                Text("Book Appointment", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            if (isPreview) {
+                Text(
+                    text = "This is how your profile looks to clients.\nUse Dashboard to edit services or gallery.",
+                    modifier = Modifier.padding(16.dp),
+                    color = Color.Gray,
+                    style = MaterialTheme.typography.bodySmall,
+                    textAlign = TextAlign.Center
+                )
+            } else {
+                Button(
+                    onClick = onBookNow,
+                    modifier = Modifier
+                        .padding(16.dp)
+                        .fillMaxWidth()
+                        .height(56.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4CAF50)),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text("Book Appointment", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                }
             }
         }
     }

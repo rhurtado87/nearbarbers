@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- From Firebase Console → Project settings → Your apps → Web client (OAuth 2.0 client ID) -->
+    <string name="default_web_client_id">REPLACE_WITH_WEB_CLIENT_ID.apps.googleusercontent.com</string>
+    <!-- Meta for Developers → Facebook app → Settings → Basic → App ID -->
+    <string name="facebook_app_id">000000000000000</string>
+    <string name="facebook_client_token">REPLACE_WITH_FACEBOOK_CLIENT_TOKEN</string>
+    <!-- Must be literal "fb" + facebook_app_id (no placeholders) for Meta login -->
+    <string name="fb_login_protocol_scheme">fb000000000000000</string>
+</resources>

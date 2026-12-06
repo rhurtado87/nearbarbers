@@ -1,7 +1,10 @@
 package com.nearbarbers.app.domain.barber
 
+import android.os.Parcelable
 import com.nearbarbers.app.domain.booking.Service
+import kotlinx.parcelize.Parcelize
 
+@Parcelize
 data class Barber(
     val id: String,
     val name: String,
@@ -14,5 +17,15 @@ data class Barber(
     val zipCode: String = "",
     val fullAddress: String = "",
     val galleryUrls: List<String> = emptyList(),
-    val bio: String = ""
-)
+    val profileImageUrl: String? = null,
+    val coverImageUrl: String? = null, // New field for cover photo
+    val bio: String = "",
+    val email: String = "",
+    val isVerified: Boolean = false,
+    val licenseNumber: String = "",
+    val licenseExpiry: String = "",
+    val businessTaxId: String = "",
+    val hasLiabilityInsurance: Boolean = false,
+    val verificationDocuments: List<String> = emptyList(),
+    val isWorkingToday: Boolean = false
+) : Parcelable

@@ -22,7 +22,9 @@ import com.nearbarbers.app.domain.booking.Service
 fun BookingScreen(
     viewModel: BookingViewModel = hiltViewModel(),
     onProceedToPayment: (tipAmount: Double, totalAmount: Double) -> Unit,
+    onNavigateBack: () -> Unit,
     onNavigateToHome: () -> Unit,
+    onNavigateToDashboard: () -> Unit,
     onNavigateToProfile: () -> Unit,
     onNavigateToHistory: () -> Unit,
     onNavigateToShop: () -> Unit,
@@ -37,7 +39,9 @@ fun BookingScreen(
             NearBarbersTopBar(
                 title = "Book Appointment",
                 subtitle = "Select your service and tip",
+                onNavigateBack = onNavigateBack,
                 onNavigateToHome = onNavigateToHome,
+                onNavigateToDashboard = onNavigateToDashboard,
                 onNavigateToProfile = onNavigateToProfile,
                 onNavigateToHistory = onNavigateToHistory,
                 onNavigateToShop = onNavigateToShop,

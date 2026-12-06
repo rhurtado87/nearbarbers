@@ -15,7 +15,9 @@ data class BarberListUiState(
     val barbers: List<Barber> = emptyList(),
     val filteredBarbers: List<Barber> = emptyList(),
     val selectedBarber: Barber? = null,
-    val searchQuery: String = ""
+    val searchQuery: String = "",
+    /** When true, only barbers with at least one open slot are shown. */
+    val availableOnly: Boolean = false
 )
 
 @HiltViewModel
@@ -40,10 +42,14 @@ class BarberViewModel @Inject constructor(
             result
                 .onSuccess { barbers ->
                     setLoading(false)
-                    _uiState.update {
-                        it.copy(
+                    _uiState.update { current ->
+                        current.copy(
                             barbers = barbers,
-                            filteredBarbers = barbers
+                            filteredBarbers = applyFilters(
+                                barbers,
+                                current.searchQuery,
+                                current.availableOnly
+                            )
                         )
                     }
                 }
@@ -62,20 +68,52 @@ class BarberViewModel @Inject constructor(
         loadBarbers()
     }
 
-    // ✅ MOVE THIS INSIDE THE CLASS
     fun onSearchQueryChange(query: String) {
-        _uiState.update { currentState ->
-
-            val filtered = currentState.barbers.filter { barber ->
-                barber.city.contains(query, ignoreCase = true) ||
-                        barber.county.contains(query, ignoreCase = true) ||
-                        barber.zipCode.contains(query, ignoreCase = true)
-            }
-
-            currentState.copy(
+        _uiState.update { current ->
+            current.copy(
                 searchQuery = query,
-                filteredBarbers = filtered
+                filteredBarbers = applyFilters(
+                    current.barbers,
+                    query,
+                    current.availableOnly
+                )
             )
+        }
+    }
+
+    fun onAvailableOnlyChange(enabled: Boolean) {
+        _uiState.update { current ->
+            current.copy(
+                availableOnly = enabled,
+                filteredBarbers = applyFilters(
+                    current.barbers,
+                    current.searchQuery,
+                    enabled
+                )
+            )
+        }
+    }
+
+    private fun applyFilters(
+        barbers: List<Barber>,
+        query: String,
+        availableOnly: Boolean
+    ): List<Barber> {
+        val base = if (availableOnly) {
+            barbers.filter { it.availableSlots.isNotEmpty() }
+        } else {
+            barbers
+        }
+        val q = query.trim()
+        if (q.isEmpty()) return base
+        return base.filter { barber ->
+            barber.name.contains(q, ignoreCase = true) ||
+                barber.specialty.contains(q, ignoreCase = true) ||
+                barber.city.contains(q, ignoreCase = true) ||
+                barber.county.contains(q, ignoreCase = true) ||
+                barber.zipCode.contains(q, ignoreCase = true) ||
+                barber.fullAddress.contains(q, ignoreCase = true) ||
+                barber.services.any { svc -> svc.name.contains(q, ignoreCase = true) }
         }
     }
 }

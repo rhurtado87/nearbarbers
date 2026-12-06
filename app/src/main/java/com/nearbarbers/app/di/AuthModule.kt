@@ -28,8 +28,9 @@ object AuthModule {
     @Provides
     @Singleton
     fun provideAuthRemoteDataSource(
-        firebaseAuth: FirebaseAuth
-    ): AuthRemoteDataSource = AuthRemoteDataSource(firebaseAuth)
+        firebaseAuth: FirebaseAuth,
+        firestore: FirebaseFirestore
+    ): AuthRemoteDataSource = AuthRemoteDataSource(firebaseAuth, firestore)
 
     @Provides
     @Singleton

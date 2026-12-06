@@ -18,7 +18,9 @@ import com.nearbarbers.app.domain.payment.PaymentStatus
 fun PaymentScreen(
     viewModel: PaymentViewModel = hiltViewModel(),
     onPaymentSuccess: () -> Unit,
+    onNavigateBack: () -> Unit,
     onNavigateToHome: () -> Unit,
+    onNavigateToDashboard: () -> Unit,
     onNavigateToProfile: () -> Unit,
     onNavigateToHistory: () -> Unit,
     onNavigateToShop: () -> Unit,
@@ -33,7 +35,9 @@ fun PaymentScreen(
             NearBarbersTopBar(
                 title = "Payment",
                 subtitle = "Complete your booking",
+                onNavigateBack = onNavigateBack,
                 onNavigateToHome = onNavigateToHome,
+                onNavigateToDashboard = onNavigateToDashboard,
                 onNavigateToProfile = onNavigateToProfile,
                 onNavigateToHistory = onNavigateToHistory,
                 onNavigateToShop = onNavigateToShop,

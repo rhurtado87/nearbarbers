@@ -15,11 +15,13 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.nearbarbers.app.core.localization.currentStrings
+import com.nearbarbers.app.domain.auth.UserRole
+import com.nearbarbers.app.presentation.auth.components.ClientBarberRoleSelector
 
 @Composable
 fun SignUpScreen(
     viewModel: SignUpViewModel = hiltViewModel(),
-    onSignUpSuccess: () -> Unit,
+    onSignUpSuccess: (UserRole) -> Unit,
     onNavigateToLogin: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -27,8 +29,11 @@ fun SignUpScreen(
     val errorMessage by viewModel.errorMessage.collectAsState()
     val strings = currentStrings()
 
-    LaunchedEffect(uiState.isSignedUp) {
-        if (uiState.isSignedUp) onSignUpSuccess()
+    LaunchedEffect(uiState.isSignedUp, uiState.completedRole) {
+        val role = uiState.completedRole
+        if (uiState.isSignedUp && role != null) {
+            onSignUpSuccess(role)
+        }
     }
 
     Surface(
@@ -59,7 +64,25 @@ fun SignUpScreen(
                 )
             )
 
-            Spacer(modifier = Modifier.height(40.dp))
+            Spacer(modifier = Modifier.height(28.dp))
+
+            Text(
+                text = "Account type",
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            ClientBarberRoleSelector(
+                selectedRole = uiState.selectedRole,
+                onRoleChanged = viewModel::onRoleChanged
+            )
+
+            Spacer(modifier = Modifier.height(28.dp))
 
             OutlinedTextField(
                 value = uiState.email,

@@ -1,5 +1,7 @@
 package com.nearbarbers.app.domain.booking
 
+import android.os.Parcelable
+import kotlinx.parcelize.Parcelize
 import java.time.LocalDate
 import java.time.LocalTime
 
@@ -19,8 +21,10 @@ enum class BookingStatus {
     PENDING, CONFIRMED, COMPLETED, CANCELLED
 }
 
+@Parcelize
 data class Service(
     val name: String,
     val price: Double,
-    val durationMinutes: Int
-)
+    val durationMinutes: Int,
+    val imageUrl: String? = null
+) : Parcelable

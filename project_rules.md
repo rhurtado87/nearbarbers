@@ -9,6 +9,11 @@
 - Dependency Injection: Hilt
 - Async Operations: Coroutines + Flow
 
+## Authentication
+- **Sign-up:** User chooses account type **Client** or **Barber** on the sign-up screen only. Role is stored in Firestore at `users/{uid}` (`email`, `role`).
+- **Login:** Email and password only—no role tabs. After sign-in, app resolves **ADMIN** via configured admin email (`AuthConstants`), otherwise reads `role` from Firestore; if missing, defaults to **CLIENT**.
+- **Firestore:** Rules must allow authenticated users to read/write their own `users/{userId}` document so role can be saved and read.
+
 ## 🎨 Code Style
 - Class names: UpperCamelCase (e.g., `BookingScreen`, `BarberRepository`)
 - Functions/variables: lowerCamelCase (e.g., `calculateTip()`, `selectedBarber`)

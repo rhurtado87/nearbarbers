@@ -15,3 +15,19 @@ class GetBarbersFilteredUseCase(
         return barberRepository.filterBarbersByService(service)
     }
 }
+
+class UpdateWorkingStatusUseCase(
+    private val barberRepository: BarberRepository
+) {
+    suspend operator fun invoke(barberId: String, isWorking: Boolean): Result<Unit> {
+        return barberRepository.updateWorkingStatus(barberId, isWorking)
+    }
+}
+
+class AddGalleryImageUseCase(
+    private val barberRepository: BarberRepository
+) {
+    suspend operator fun invoke(barberId: String, imageUrl: String): Result<Unit> {
+        return barberRepository.addGalleryImage(barberId, imageUrl)
+    }
+}

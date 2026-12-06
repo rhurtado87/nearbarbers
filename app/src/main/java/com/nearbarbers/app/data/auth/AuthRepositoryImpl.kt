@@ -1,6 +1,8 @@
 package com.nearbarbers.app.data.auth
 
+import android.app.Activity
 import com.nearbarbers.app.domain.auth.AuthRepository
+import com.nearbarbers.app.domain.auth.UserRole
 
 class AuthRepositoryImpl(
     private val remoteDataSource: AuthRemoteDataSource
@@ -10,8 +12,28 @@ class AuthRepositoryImpl(
         return remoteDataSource.loginWithEmail(email, password)
     }
 
-    override suspend fun signUpWithEmail(email: String, password: String): Result<Unit> {
-        return remoteDataSource.signUpWithEmail(email, password)
+    override suspend fun signUpWithEmail(email: String, password: String, role: UserRole): Result<Unit> {
+        return remoteDataSource.signUpWithEmail(email, password, role)
+    }
+
+    override suspend fun getUserRoleForCurrentUser(): UserRole? {
+        return remoteDataSource.getUserRoleForCurrentUser()
+    }
+
+    override suspend fun signInWithGoogleIdToken(idToken: String): Result<Unit> {
+        return remoteDataSource.signInWithGoogleIdToken(idToken)
+    }
+
+    override suspend fun signInWithFacebookAccessToken(accessToken: String): Result<Unit> {
+        return remoteDataSource.signInWithFacebookAccessToken(accessToken)
+    }
+
+    override suspend fun signInWithApple(activity: Activity): Result<Unit> {
+        return remoteDataSource.signInWithApple(activity)
+    }
+
+    override suspend fun ensureDefaultUserRoleIfMissing() {
+        remoteDataSource.ensureDefaultUserRoleIfMissing()
     }
 
     override suspend fun isUserLoggedIn(): Boolean {
@@ -20,6 +42,14 @@ class AuthRepositoryImpl(
 
     override fun getCurrentUserEmail(): String? {
         return remoteDataSource.getCurrentUserEmail()
+    }
+
+    override suspend fun getUserName(): String? {
+        return remoteDataSource.getUserName()
+    }
+
+    override suspend fun updateUserName(name: String): Result<Unit> {
+        return remoteDataSource.updateUserName(name)
     }
 
     override suspend fun logout() {
