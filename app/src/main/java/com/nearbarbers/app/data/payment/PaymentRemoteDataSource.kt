@@ -3,17 +3,10 @@ package com.nearbarbers.app.data.payment
 import com.nearbarbers.app.domain.payment.PaymentStatus
 import com.nearbarbers.app.domain.payment.PaymentTransaction
 
-// Mock Razorpay integration - in production, use actual Razorpay SDK
 class PaymentRemoteDataSource {
 
     suspend fun processPayment(transaction: PaymentTransaction): Result<String> {
-        return try {
-            // Mock payment processing
-            val transactionId = "TXN_${System.currentTimeMillis()}"
-            Result.success(transactionId)
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
+        return Result.failure(IllegalStateException("Online payments are not available yet."))
     }
 
     suspend fun savePaymentReceipt(transaction: PaymentTransaction): Result<Unit> {

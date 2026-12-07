@@ -7,7 +7,9 @@ import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.OAuthProvider
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
+import com.nearbarbers.app.core.constants.AuthConstants
 import com.nearbarbers.app.domain.auth.UserRole
+import java.security.SecureRandom
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 
@@ -84,7 +86,13 @@ class AuthRemoteDataSource(
         }
     }
 
-    suspend fun signUpWithEmail(email: String, password: String, role: UserRole): Result<Unit> =
+    suspend fun signUpWithEmail(
+        email: String,
+        password: String,
+        role: UserRole,
+        fullName: String,
+        publicIdName: String
+    ): Result<String> =
         suspendCancellableCoroutine { cont ->
             firebaseAuth.createUserWithEmailAndPassword(email, password)
                 .addOnSuccessListener { authResult ->
@@ -93,18 +101,48 @@ class AuthRemoteDataSource(
                         if (cont.isActive) cont.resume(Result.failure(IllegalStateException("No user after sign up")))
                         return@addOnSuccessListener
                     }
-                    val data = mapOf(
-                        "email" to email.trim(),
-                        "role" to role.name
-                    )
-                    firestore.collection(USERS_COLLECTION).document(user.uid)
-                        .set(data, SetOptions.merge())
-                        .addOnSuccessListener {
-                            if (cont.isActive) cont.resume(Result.success(Unit))
+                    fun reservePublicId(attempt: Int) {
+                        val suffix = random.nextInt(1_000_000).toString().padStart(6, '0')
+                        val publicId = "${publicIdName}_$suffix"
+                        val userRef = firestore.collection(USERS_COLLECTION).document(user.uid)
+                        val publicIdRef = firestore.collection("publicIds").document(publicId)
+                        firestore.runTransaction { transaction ->
+                            if (transaction.get(publicIdRef).exists()) {
+                                false
+                            } else {
+                                transaction.set(userRef, mapOf(
+                                    "email" to email,
+                                    "role" to role.name,
+                                    "fullName" to fullName,
+                                    "publicId" to publicId
+                                ))
+                                transaction.set(publicIdRef, mapOf("uid" to user.uid))
+                                true
+                            }
+                        }.addOnSuccessListener { reserved ->
+                            if (reserved) {
+                                if (cont.isActive) cont.resume(Result.success(publicId))
+                            } else if (attempt < 5) {
+                                reservePublicId(attempt + 1)
+                            } else {
+                                firebaseAuth.signOut()
+                                if (cont.isActive) {
+                                    cont.resume(Result.failure(IllegalStateException(
+                                        "Account created, but no public ID could be reserved. Contact an administrator before signing in."
+                                    )))
+                                }
+                            }
+                        }.addOnFailureListener { error ->
+                            firebaseAuth.signOut()
+                            if (cont.isActive) {
+                                cont.resume(Result.failure(IllegalStateException(
+                                    "Account created, but the profile could not be saved. Contact an administrator before signing in.",
+                                    error
+                                )))
+                            }
                         }
-                        .addOnFailureListener { e ->
-                            if (cont.isActive) cont.resume(Result.failure(e))
-                        }
+                    }
+                    reservePublicId(1)
                 }
                 .addOnFailureListener { e ->
                     if (cont.isActive) cont.resume(Result.failure(e))
@@ -113,12 +151,16 @@ class AuthRemoteDataSource(
 
     suspend fun getUserRoleForCurrentUser(): UserRole? =
         suspendCancellableCoroutine { cont ->
-            val uid = firebaseAuth.currentUser?.uid
-            if (uid == null) {
+            val user = firebaseAuth.currentUser
+            if (user == null) {
                 cont.resume(null)
                 return@suspendCancellableCoroutine
             }
-            firestore.collection(USERS_COLLECTION).document(uid).get()
+            if (user.isEmailVerified && user.email?.equals(AuthConstants.ADMIN_EMAIL, ignoreCase = true) == true) {
+                cont.resume(UserRole.ADMIN)
+                return@suspendCancellableCoroutine
+            }
+            firestore.collection(USERS_COLLECTION).document(user.uid).get()
                 .addOnSuccessListener { doc ->
                     val roleStr = doc.getString("role")
                     val role = roleStr?.let { s ->
@@ -128,7 +170,7 @@ class AuthRemoteDataSource(
                             null
                         }
                     }
-                    cont.resume(role)
+                    cont.resume(if (role == UserRole.ADMIN) null else role)
                 }
                 .addOnFailureListener {
                     cont.resume(null)
@@ -148,7 +190,7 @@ class AuthRemoteDataSource(
             }
             firestore.collection(USERS_COLLECTION).document(uid).get()
                 .addOnSuccessListener { doc ->
-                    cont.resume(doc.getString("name"))
+                    cont.resume(doc.getString("name") ?: doc.getString("fullName"))
                 }
                 .addOnFailureListener {
                     cont.resume(null)
@@ -179,5 +221,6 @@ class AuthRemoteDataSource(
 
     companion object {
         private const val USERS_COLLECTION = "users"
+        private val random = SecureRandom()
     }
 }

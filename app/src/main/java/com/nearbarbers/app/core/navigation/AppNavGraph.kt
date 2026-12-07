@@ -1,6 +1,7 @@
 package com.nearbarbers.app.core.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -12,7 +13,9 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.nearbarbers.app.domain.auth.UserRole
 import com.nearbarbers.app.domain.barber.Barber
+import com.nearbarbers.app.presentation.academy.AcademyScreen
 import com.nearbarbers.app.presentation.admin.AdminScreen
+import com.nearbarbers.app.presentation.auth.WelcomeScreen
 import com.nearbarbers.app.presentation.auth.login.LoginScreen
 import com.nearbarbers.app.presentation.auth.signup.SignUpScreen
 import com.nearbarbers.app.presentation.barber.*
@@ -24,6 +27,11 @@ import com.nearbarbers.app.presentation.history.HistoryScreen
 import com.nearbarbers.app.presentation.shop.ShopScreen
 import com.nearbarbers.app.presentation.main.MainViewModel
 import com.nearbarbers.app.presentation.payment.PaymentViewModel
+import com.nearbarbers.app.presentation.appointments.AppointmentsScreen
+import com.nearbarbers.app.presentation.messages.LocalMessageNavigation
+import com.nearbarbers.app.presentation.messages.MessageNavigation
+import com.nearbarbers.app.presentation.messages.MessagesScreen
+import com.nearbarbers.app.presentation.messages.MessagesViewModel
 
 @Composable
 fun AppNavGraph(
@@ -31,10 +39,12 @@ fun AppNavGraph(
     mainViewModel: MainViewModel = hiltViewModel()
 ) {
     val userRole by mainViewModel.userRole.collectAsState()
+    val messagesViewModel: MessagesViewModel = hiltViewModel()
+    val messagesState by messagesViewModel.uiState.collectAsState()
 
     val onLogout: () -> Unit = {
         mainViewModel.logout() // ✅ Added call to MainViewModel logout to clear local state
-        navController.navigate("login") {
+        navController.navigate("welcome") {
             popUpTo(0) { inclusive = true }
         }
     }
@@ -57,12 +67,31 @@ fun AppNavGraph(
     val onNavigateToProfile: () -> Unit = { navController.navigate("profile") }
     val onNavigateToHistory: () -> Unit = { navController.navigate("history") }
     val onNavigateToShop: () -> Unit = { navController.navigate("shop") }
+    val onNavigateToAcademy: () -> Unit = {
+        navController.navigate("academy") { launchSingleTop = true }
+    }
     val onNavigateBack: () -> Unit = { navController.popBackStack() }
 
+    val openMessages: () -> Unit = {
+        messagesViewModel.close()
+        navController.navigate("messages") { launchSingleTop = true }
+    }
+
+    CompositionLocalProvider(
+        LocalMessageNavigation provides MessageNavigation(
+            openMessages, messagesState.conversations.any { it.unread }, messagesState.inboxError
+        )
+    ) {
     NavHost(
         navController = navController,
-        startDestination = "login"
+        startDestination = "welcome"
     ) {
+        composable("welcome") {
+            WelcomeScreen(
+                onSignIn = { navController.navigate("login") },
+                onLanguageChanged = mainViewModel::updateLanguage
+            )
+        }
         composable("login") {
             LoginScreen(
                 onLoginSuccess = { role ->
@@ -70,24 +99,25 @@ fun AppNavGraph(
                     when (role) {
                         UserRole.ADMIN -> {
                             navController.navigate("admin") {
-                                popUpTo("login") { inclusive = true }
+                                popUpTo(0) { inclusive = true }
                             }
                         }
                         UserRole.BARBER -> {
                             navController.navigate("barber_dashboard") {
-                                popUpTo("login") { inclusive = true }
+                                popUpTo(0) { inclusive = true }
                             }
                         }
                         UserRole.CLIENT -> {
                             navController.navigate("barber_list") {
-                                popUpTo("login") { inclusive = true }
+                                popUpTo(0) { inclusive = true }
                             }
                         }
                     }
                 },
                 onNavigateToSignUp = {
                     navController.navigate("signup")
-                }
+                },
+                onLanguageChanged = mainViewModel::updateLanguage
             )
         }
 
@@ -98,20 +128,21 @@ fun AppNavGraph(
                     when (role) {
                         UserRole.BARBER -> {
                             navController.navigate("barber_onboarding") {
-                                popUpTo("login") { inclusive = true }
+                                popUpTo(0) { inclusive = true }
                             }
                         }
                         UserRole.CLIENT,
                         UserRole.ADMIN -> {
                             navController.navigate("barber_list") {
-                                popUpTo("login") { inclusive = true }
+                                popUpTo(0) { inclusive = true }
                             }
                         }
                     }
                 },
                 onNavigateToLogin = {
                     navController.popBackStack()
-                }
+                },
+                onLanguageChanged = mainViewModel::updateLanguage
             )
         }
 
@@ -123,8 +154,9 @@ fun AppNavGraph(
                 onNavigateToProfile = onNavigateToProfile,
                 onNavigateToHistory = onNavigateToHistory,
                 onNavigateToShop = onNavigateToShop,
+                onNavigateToAcademy = onNavigateToAcademy,
                 onLogout = onLogout,
-                onOnboardingComplete = {
+                onSkip = {
                     navController.navigate("barber_dashboard") {
                         popUpTo("barber_onboarding") { inclusive = true }
                     }
@@ -140,8 +172,14 @@ fun AppNavGraph(
                 onNavigateToDashboard = onNavigateToDashboard,
                 onNavigateToProfile = onNavigateToProfile,
                 onNavigateToHistory = onNavigateToHistory,
-                onNavigateToShop = onNavigateToShop
+                onNavigateToShop = onNavigateToShop,
+                onNavigateToAcademy = onNavigateToAcademy,
+                onNavigateToVerificationReview = { navController.navigate("verification_review") }
             )
+        }
+
+        composable("verification_review") {
+            VerificationReviewScreen(onBack = onNavigateBack)
         }
 
         composable("barber_dashboard") {
@@ -152,6 +190,9 @@ fun AppNavGraph(
                 onNavigateToProfile = onNavigateToProfile,
                 onNavigateToHistory = onNavigateToHistory,
                 onNavigateToShop = onNavigateToShop,
+                onNavigateToAcademy = onNavigateToAcademy,
+                onNavigateToVerification = { navController.navigate("barber_onboarding") },
+                onNavigateToAppointments = { navController.navigate("appointments") },
                 onViewPublicProfile = { barber ->
                     navController.currentBackStackEntry?.savedStateHandle?.set("barber", barber)
                     navController.currentBackStackEntry?.savedStateHandle?.set("isPreview", true)
@@ -174,6 +215,7 @@ fun AppNavGraph(
                 onNavigateToProfile = onNavigateToProfile,
                 onNavigateToHistory = onNavigateToHistory,
                 onNavigateToShop = onNavigateToShop,
+                onNavigateToAcademy = onNavigateToAcademy,
                 onLogout = onLogout
             )
         }
@@ -190,6 +232,12 @@ fun AppNavGraph(
                     onBookNow = {
                         navController.navigate("booking")
                     },
+                    onMessage = if (!isPreview && userRole == UserRole.CLIENT) {
+                        {
+                            openMessages()
+                            messagesViewModel.start(it.id) {}
+                        }
+                    } else null,
                     isPreview = isPreview
                 )
             }
@@ -206,6 +254,7 @@ fun AppNavGraph(
                 onNavigateToProfile = onNavigateToProfile,
                 onNavigateToHistory = onNavigateToHistory,
                 onNavigateToShop = onNavigateToShop,
+                onNavigateToAcademy = onNavigateToAcademy,
                 onLogout = onLogout
             )
         }
@@ -238,6 +287,7 @@ fun AppNavGraph(
                 onNavigateToProfile = onNavigateToProfile,
                 onNavigateToHistory = onNavigateToHistory,
                 onNavigateToShop = onNavigateToShop,
+                onNavigateToAcademy = onNavigateToAcademy,
                 onLogout = onLogout
             )
         }
@@ -255,6 +305,7 @@ fun AppNavGraph(
                 onNavigateToProfile = onNavigateToProfile,
                 onNavigateToHistory = onNavigateToHistory,
                 onNavigateToShop = onNavigateToShop,
+                onNavigateToAcademy = onNavigateToAcademy,
                 onLogout = onLogout
             )
         }
@@ -267,6 +318,7 @@ fun AppNavGraph(
                 onNavigateToProfile = onNavigateToProfile,
                 onNavigateToHistory = onNavigateToHistory,
                 onNavigateToShop = onNavigateToShop,
+                onNavigateToAcademy = onNavigateToAcademy,
                 onLogout = onLogout
             )
         }
@@ -279,6 +331,7 @@ fun AppNavGraph(
                 onNavigateToProfile = onNavigateToProfile,
                 onNavigateToHistory = onNavigateToHistory,
                 onNavigateToShop = onNavigateToShop,
+                onNavigateToAcademy = onNavigateToAcademy,
                 onLogout = onLogout
             )
         }
@@ -291,8 +344,29 @@ fun AppNavGraph(
                 onNavigateToProfile = onNavigateToProfile,
                 onNavigateToHistory = onNavigateToHistory,
                 onNavigateToShop = onNavigateToShop,
+                onNavigateToAcademy = onNavigateToAcademy,
                 onLogout = onLogout
             )
         }
+
+        composable("academy") {
+            AcademyScreen(
+                onNavigateBack = onNavigateBack,
+                onNavigateToHome = onNavigateToHome,
+                onNavigateToDashboard = onNavigateToDashboard,
+                onNavigateToProfile = onNavigateToProfile,
+                onNavigateToHistory = onNavigateToHistory,
+                onNavigateToShop = onNavigateToShop,
+                onNavigateToAcademy = onNavigateToAcademy,
+                onLogout = onLogout
+            )
+        }
+        composable("messages") {
+            MessagesScreen(viewModel = messagesViewModel, onBack = onNavigateBack)
+        }
+        composable("appointments") {
+            AppointmentsScreen(onBack = onNavigateBack)
+        }
+    }
     }
 }

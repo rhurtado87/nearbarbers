@@ -12,8 +12,14 @@ class AuthRepositoryImpl(
         return remoteDataSource.loginWithEmail(email, password)
     }
 
-    override suspend fun signUpWithEmail(email: String, password: String, role: UserRole): Result<Unit> {
-        return remoteDataSource.signUpWithEmail(email, password, role)
+    override suspend fun signUpWithEmail(
+        email: String,
+        password: String,
+        role: UserRole,
+        fullName: String,
+        publicIdName: String
+    ): Result<String> {
+        return remoteDataSource.signUpWithEmail(email, password, role, fullName, publicIdName)
     }
 
     override suspend fun getUserRoleForCurrentUser(): UserRole? {

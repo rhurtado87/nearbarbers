@@ -25,8 +25,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.nearbarbers.app.core.components.BarberCareOptionsPreview
+import com.nearbarbers.app.core.localization.LocalAppLanguage
 import com.nearbarbers.app.domain.barber.Barber
 import com.nearbarbers.app.domain.booking.Service
+import com.nearbarbers.app.domain.language.AppLanguage
 import java.util.Locale
 
 // Custom Shield Shape for the profile picture
@@ -45,6 +48,7 @@ fun BarberProfileScreen(
     barber: Barber,
     onNavigateBack: () -> Unit,
     onBookNow: () -> Unit,
+    onMessage: (() -> Unit)? = null,
     isPreview: Boolean = false
 ) {
     Box(modifier = Modifier.fillMaxSize().background(Color(0xFF0F0F0F))) {
@@ -162,13 +166,15 @@ fun BarberProfileScreen(
                                     letterSpacing = 0.5.sp
                                 )
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Icon(
-                                Icons.Default.CheckCircle,
-                                contentDescription = "Verified",
-                                tint = Color(0xFF4CAF50),
-                                modifier = Modifier.size(20.dp)
-                            )
+                            if (barber.isVerified) {
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Icon(
+                                    Icons.Default.CheckCircle,
+                                    contentDescription = "Verified",
+                                    tint = Color(0xFF4CAF50),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                         }
                         Text(
                             text = barber.specialty,
@@ -220,6 +226,15 @@ fun BarberProfileScreen(
                     )
                 }
                 Spacer(modifier = Modifier.height(24.dp))
+            }
+
+            if (barber.careOptions.isNotEmpty()) {
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp)) {
+                    BarberCareOptionsPreview(
+                        selected = barber.careOptions,
+                        isSpanish = LocalAppLanguage.current == AppLanguage.SPANISH
+                    )
+                }
             }
 
             // ✅ PORTFOLIO SECTION
@@ -311,16 +326,35 @@ fun BarberProfileScreen(
                     textAlign = TextAlign.Center
                 )
             } else {
-                Button(
-                    onClick = onBookNow,
-                    modifier = Modifier
-                        .padding(16.dp)
-                        .fillMaxWidth()
-                        .height(56.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4CAF50)),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Text("Book Appointment", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Column {
+                    if (onMessage != null) {
+                        Button(onClick = onMessage, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                            Text(if (LocalAppLanguage.current == AppLanguage.SPANISH) "Enviar mensaje" else "Message")
+                        }
+                    }
+                    if (!barber.isVerified) {
+                        Text(
+                            text = if (LocalAppLanguage.current == AppLanguage.SPANISH)
+                                "Las citas no están disponibles hasta que se verifique al barbero."
+                            else "Booking is unavailable until this barber is verified.",
+                            modifier = Modifier.padding(16.dp),
+                            color = Color.Gray,
+                            style = MaterialTheme.typography.bodySmall,
+                            textAlign = TextAlign.Center
+                        )
+                    } else {
+                        Button(
+                            onClick = onBookNow,
+                            modifier = Modifier
+                                .padding(16.dp)
+                                .fillMaxWidth()
+                                .height(56.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4CAF50)),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Text("Book Appointment", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                        }
+                    }
                 }
             }
         }

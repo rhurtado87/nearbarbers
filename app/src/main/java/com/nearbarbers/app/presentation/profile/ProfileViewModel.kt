@@ -6,6 +6,7 @@ import com.nearbarbers.app.core.base.BaseViewModel
 import com.nearbarbers.app.domain.auth.AuthRepository
 import com.nearbarbers.app.domain.auth.UserRole
 import com.nearbarbers.app.domain.barber.Barber
+import com.nearbarbers.app.domain.barber.BarberCareOption
 import com.nearbarbers.app.domain.barber.BarberRepository
 import com.nearbarbers.app.domain.barber.UpdateBarberServicesUseCase
 import com.nearbarbers.app.domain.booking.Service
@@ -31,6 +32,7 @@ data class ProfileUiState(
     val editedBio: String = "",
     val editedProfileImage: String? = null,
     val editedCoverImage: String? = null,
+    val editedCareOptions: Set<BarberCareOption> = emptySet(),
     val saveSuccess: Boolean = false
 )
 
@@ -79,7 +81,8 @@ class ProfileViewModel @Inject constructor(
                                 editedName = barber.name,
                                 editedBio = barber.bio,
                                 editedProfileImage = barber.profileImageUrl,
-                                editedCoverImage = barber.coverImageUrl
+                                editedCoverImage = barber.coverImageUrl,
+                                editedCareOptions = barber.careOptions
                             ) }
                         } else {
                             val newBarber = Barber(
@@ -149,6 +152,14 @@ class ProfileViewModel @Inject constructor(
 
     fun onBioChange(newBio: String) {
         _uiState.update { it.copy(editedBio = newBio) }
+    }
+
+    fun onCareOptionChange(option: BarberCareOption, selected: Boolean) {
+        _uiState.update { state ->
+            state.copy(
+                editedCareOptions = if (selected) state.editedCareOptions + option else state.editedCareOptions - option
+            )
+        }
     }
 
     fun onProfileImageSelected(uri: Uri) {
@@ -238,7 +249,8 @@ class ProfileViewModel @Inject constructor(
             bio = if (currentState.userRole == UserRole.BARBER) currentState.editedBio else "",
             profileImageUrl = currentState.editedProfileImage,
             coverImageUrl = currentState.editedCoverImage,
-            services = if (currentState.userRole == UserRole.BARBER) currentState.services else emptyList()
+            services = if (currentState.userRole == UserRole.BARBER) currentState.services else emptyList(),
+            careOptions = if (currentState.userRole == UserRole.BARBER) currentState.editedCareOptions else emptySet()
         )
 
         viewModelScope.launch {

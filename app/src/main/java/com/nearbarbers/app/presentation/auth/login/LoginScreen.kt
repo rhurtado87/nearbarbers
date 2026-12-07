@@ -5,7 +5,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -19,7 +18,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -37,15 +35,19 @@ import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
 import com.google.android.gms.common.api.ApiException
 import com.nearbarbers.app.R
+import com.nearbarbers.app.core.components.BarberBackground
+import com.nearbarbers.app.core.localization.CompactLanguageSwitch
 import com.nearbarbers.app.core.localization.currentStrings
 import com.nearbarbers.app.domain.auth.UserRole
+import com.nearbarbers.app.domain.language.AppLanguage
 import com.nearbarbers.app.presentation.auth.LocalFacebookCallbackManager
 
 @Composable
 fun LoginScreen(
     viewModel: LoginViewModel = hiltViewModel(),
     onLoginSuccess: (UserRole) -> Unit,
-    onNavigateToSignUp: () -> Unit = {}
+    onNavigateToSignUp: () -> Unit = {},
+    onLanguageChanged: (AppLanguage) -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
@@ -106,6 +108,8 @@ fun LoginScreen(
         modifier = Modifier.fillMaxSize(),
         color = Color(0xFF121212)
     ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+        BarberBackground()
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -115,14 +119,12 @@ fun LoginScreen(
         ) {
             Spacer(modifier = Modifier.height(24.dp))
 
-            Image(
-                painter = painterResource(id = R.drawable.app_logo_nb),
-                contentDescription = "NearBarbers Logo",
-                modifier = Modifier
-                    .height(80.dp)
-                    .fillMaxWidth(0.6f),
-                contentScale = ContentScale.Fit
+            CompactLanguageSwitch(
+                onLanguageChanged = onLanguageChanged,
+                modifier = Modifier.align(Alignment.End)
             )
+
+            Spacer(modifier = Modifier.height(80.dp))
 
             Spacer(modifier = Modifier.height(32.dp))
 
@@ -357,5 +359,7 @@ fun LoginScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
         }
+        }
     }
 }
+

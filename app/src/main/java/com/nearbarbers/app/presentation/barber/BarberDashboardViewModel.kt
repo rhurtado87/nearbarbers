@@ -1,28 +1,23 @@
 package com.nearbarbers.app.presentation.barber
 
-import android.net.Uri
 import androidx.lifecycle.viewModelScope
 import com.nearbarbers.app.core.base.BaseViewModel
 import com.nearbarbers.app.core.datastore.SettingsDataStore
 import com.nearbarbers.app.domain.auth.AuthRepository
-import com.nearbarbers.app.domain.barber.AddGalleryImageUseCase
 import com.nearbarbers.app.domain.barber.Barber
 import com.nearbarbers.app.domain.barber.BarberRepository
 import com.nearbarbers.app.domain.barber.UpdateWorkingStatusUseCase
-import com.nearbarbers.app.domain.core.StorageRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class BarberDashboardUiState(
     val isWorkingToday: Boolean = false,
     val barberId: String? = null,
-    val currentBarber: Barber? = null,
-    val isUploading: Boolean = false
+    val currentBarber: Barber? = null
 )
 
 @HiltViewModel
@@ -30,9 +25,7 @@ class BarberDashboardViewModel @Inject constructor(
     private val authRepository: AuthRepository,
     private val barberRepository: BarberRepository,
     private val updateWorkingStatusUseCase: UpdateWorkingStatusUseCase,
-    private val addGalleryImageUseCase: AddGalleryImageUseCase,
-    private val settingsDataStore: SettingsDataStore,
-    private val storageRepository: StorageRepository
+    private val settingsDataStore: SettingsDataStore
 ) : BaseViewModel() {
 
     private val _uiState = MutableStateFlow(BarberDashboardUiState())
@@ -48,7 +41,7 @@ class BarberDashboardViewModel @Inject constructor(
             val email = authRepository.getCurrentUserEmail()
             val storedName = authRepository.getUserName() ?: "Barber"
             
-            val localStatus = settingsDataStore.barberWorkingStatus.first()
+            val localStatus = false
             
             if (email != null) {
                 val barbersResult = barberRepository.getBarbers()
@@ -78,6 +71,10 @@ class BarberDashboardViewModel @Inject constructor(
     }
 
     fun toggleWorkingStatus(isWorking: Boolean) {
+        if (isWorking) {
+            setError("Administrator verification is required before posting availability.")
+            return
+        }
         val barberId = _uiState.value.barberId
         
         if (barberId == null) {
@@ -113,51 +110,4 @@ class BarberDashboardViewModel @Inject constructor(
         }
     }
 
-    fun onImageSelected(uri: Uri) {
-        val currentBarber = _uiState.value.currentBarber ?: return
-        val barberId = currentBarber.id
-        
-        viewModelScope.launch {
-            _uiState.update { it.copy(isUploading = true) }
-            
-            // Generate a unique path for the image in Firebase Storage
-            val path = "barbers/$barberId/portfolio/${System.currentTimeMillis()}.jpg"
-            
-            storageRepository.uploadImage(uri, path).fold(
-                onSuccess = { downloadUrl ->
-                    onAddGalleryImage(downloadUrl)
-                },
-                onFailure = { error ->
-                    setError("Failed to upload image: ${error.message}")
-                    _uiState.update { it.copy(isUploading = false) }
-                }
-            )
-        }
-    }
-
-    fun onAddGalleryImage(imageUrl: String) {
-        val currentBarber = _uiState.value.currentBarber ?: return
-        
-        viewModelScope.launch {
-            if (!currentBarber.id.startsWith("temp_")) {
-                addGalleryImageUseCase(currentBarber.id, imageUrl)
-                    .onSuccess { 
-                        _uiState.update { it.copy(isUploading = false) }
-                        refresh() 
-                    }
-                    .onFailure { error -> 
-                        _uiState.update { it.copy(isUploading = false) }
-                        setError(error.message ?: "Failed to add image to portfolio") 
-                    }
-            } else {
-                val updatedUrls = currentBarber.galleryUrls + imageUrl
-                _uiState.update { state ->
-                    state.copy(
-                        currentBarber = state.currentBarber?.copy(galleryUrls = updatedUrls),
-                        isUploading = false
-                    )
-                }
-            }
-        }
-    }
 }

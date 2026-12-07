@@ -1,15 +1,14 @@
 package com.nearbarbers.app.presentation.barber
 
-import androidx.lifecycle.viewModelScope
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Source
 import com.nearbarbers.app.core.base.BaseViewModel
 import com.nearbarbers.app.domain.barber.Barber
-import com.nearbarbers.app.domain.barber.GetBarbersUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 
 data class BarberListUiState(
     val barbers: List<Barber> = emptyList(),
@@ -22,7 +21,7 @@ data class BarberListUiState(
 
 @HiltViewModel
 class BarberViewModel @Inject constructor(
-    private val getBarbersUseCase: GetBarbersUseCase
+    private val firestore: FirebaseFirestore
 ) : BaseViewModel() {
 
     private val _uiState = MutableStateFlow(BarberListUiState())
@@ -33,31 +32,39 @@ class BarberViewModel @Inject constructor(
     }
 
     fun loadBarbers() {
-        viewModelScope.launch {
-            setLoading(true)
-            clearError()
-
-            val result = getBarbersUseCase()
-
-            result
-                .onSuccess { barbers ->
-                    setLoading(false)
-                    _uiState.update { current ->
-                        current.copy(
-                            barbers = barbers,
-                            filteredBarbers = applyFilters(
-                                barbers,
-                                current.searchQuery,
-                                current.availableOnly
-                            )
+        setLoading(true)
+        clearError()
+        firestore.collection("barbers").get(Source.SERVER)
+            .addOnSuccessListener { result ->
+                try {
+                    val barbers = result.documents.map { doc ->
+                        val name = requireNotNull(doc.getString("name"))
+                        require(name.isNotBlank())
+                        Barber(
+                            id = doc.id,
+                            name = name,
+                            specialty = (doc.get("specialties") as? List<*>)?.filterIsInstance<String>()?.joinToString(", ") ?: "",
+                            rating = doc.getDouble("rating") ?: 0.0,
+                            availableSlots = emptyList(),
+                            city = doc.getString("shopCity") ?: "",
+                            county = doc.getString("shopRegion") ?: "",
+                            zipCode = doc.getString("shopPostalCode") ?: "",
+                            fullAddress = doc.getString("shopAddress") ?: "",
+                            profileImageUrl = doc.getString("profileImageUrl")
                         )
                     }
+                    _uiState.update { current ->
+                        current.copy(barbers = barbers, filteredBarbers = applyFilters(barbers, current.searchQuery, current.availableOnly))
+                    }
+                } catch (error: IllegalArgumentException) {
+                    setError("Could not read barber profiles.")
                 }
-                .onFailure { error ->
-                    setLoading(false)
-                    setError(error.message ?: "Failed to load barbers")
-                }
-        }
+                setLoading(false)
+            }
+            .addOnFailureListener { error ->
+                setLoading(false)
+                setError(error.message ?: "Failed to load barbers")
+            }
     }
 
     fun selectBarber(barber: Barber) {

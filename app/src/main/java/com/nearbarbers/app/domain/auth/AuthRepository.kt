@@ -4,7 +4,13 @@ import android.app.Activity
 
 interface AuthRepository {
     suspend fun loginWithEmail(email: String, password: String): Result<Unit>
-    suspend fun signUpWithEmail(email: String, password: String, role: UserRole): Result<Unit>
+    suspend fun signUpWithEmail(
+        email: String,
+        password: String,
+        role: UserRole,
+        fullName: String,
+        publicIdName: String
+    ): Result<String>
     suspend fun getUserRoleForCurrentUser(): UserRole?
     suspend fun signInWithGoogleIdToken(idToken: String): Result<Unit>
     suspend fun signInWithFacebookAccessToken(accessToken: String): Result<Unit>

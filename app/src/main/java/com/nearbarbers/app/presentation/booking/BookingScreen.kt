@@ -28,6 +28,7 @@ fun BookingScreen(
     onNavigateToProfile: () -> Unit,
     onNavigateToHistory: () -> Unit,
     onNavigateToShop: () -> Unit,
+    onNavigateToAcademy: () -> Unit,
     onLogout: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -45,6 +46,7 @@ fun BookingScreen(
                 onNavigateToProfile = onNavigateToProfile,
                 onNavigateToHistory = onNavigateToHistory,
                 onNavigateToShop = onNavigateToShop,
+                onNavigateToAcademy = onNavigateToAcademy,
                 onLogout = onLogout
             )
         }

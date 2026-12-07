@@ -29,6 +29,8 @@ google-services.json
 /dist/
 /out/
 /bin/
+node_modules/
+/functions/lib/
 
 # IDE
 .vscode/

@@ -4,6 +4,15 @@ import android.os.Parcelable
 import com.nearbarbers.app.domain.booking.Service
 import kotlinx.parcelize.Parcelize
 
+enum class BarberCareOption {
+    AT_SHOP,
+    WALK_INS,
+    LIMITED_MOBILITY,
+    RECOVERY,
+    CHILDREN,
+    DISABILITY
+}
+
 @Parcelize
 data class Barber(
     val id: String,
@@ -27,5 +36,6 @@ data class Barber(
     val businessTaxId: String = "",
     val hasLiabilityInsurance: Boolean = false,
     val verificationDocuments: List<String> = emptyList(),
-    val isWorkingToday: Boolean = false
+    val isWorkingToday: Boolean = false,
+    val careOptions: Set<BarberCareOption> = emptySet()
 ) : Parcelable

@@ -20,6 +20,7 @@ fun ConfirmationScreen(
     onNavigateToProfile: () -> Unit,
     onNavigateToHistory: () -> Unit,
     onNavigateToShop: () -> Unit,
+    onNavigateToAcademy: () -> Unit,
     onLogout: () -> Unit
 ) {
     Scaffold(
@@ -32,6 +33,7 @@ fun ConfirmationScreen(
                 onNavigateToProfile = onNavigateToProfile,
                 onNavigateToHistory = onNavigateToHistory,
                 onNavigateToShop = onNavigateToShop,
+                onNavigateToAcademy = onNavigateToAcademy,
                 onLogout = onLogout
             )
         }

@@ -3,7 +3,6 @@ package com.nearbarbers.app.presentation.auth.login
 import android.app.Activity
 import androidx.lifecycle.viewModelScope
 import com.nearbarbers.app.core.base.BaseViewModel
-import com.nearbarbers.app.core.constants.AuthConstants
 import com.nearbarbers.app.core.datastore.SettingsDataStore
 import com.nearbarbers.app.core.utils.AuthErrorMapper
 import com.nearbarbers.app.domain.auth.AuthRepository
@@ -164,10 +163,7 @@ class LoginViewModel @Inject constructor(
             settingsDataStore.saveEmail(null)
         }
 
-        val role = when {
-            currentEmail?.equals(AuthConstants.ADMIN_EMAIL, ignoreCase = true) == true -> UserRole.ADMIN
-            else -> authRepository.getUserRoleForCurrentUser() ?: UserRole.CLIENT
-        }
+        val role = authRepository.getUserRoleForCurrentUser() ?: UserRole.CLIENT
         setLoading(false)
         _uiState.update { it.copy(isLoggedIn = true, role = role) }
     }

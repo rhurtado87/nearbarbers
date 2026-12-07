@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
 import com.nearbarbers.app.core.components.NearBarbersTopBar
+import com.nearbarbers.app.core.components.BarberCareOptionsEditor
 import com.nearbarbers.app.domain.auth.UserRole
 import com.nearbarbers.app.domain.booking.Service
 import com.nearbarbers.app.domain.language.AppLanguage
@@ -45,6 +46,7 @@ fun ProfileScreen(
     onNavigateToProfile: () -> Unit,
     onNavigateToHistory: () -> Unit,
     onNavigateToShop: () -> Unit,
+    onNavigateToAcademy: () -> Unit,
     onLogout: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -98,6 +100,7 @@ fun ProfileScreen(
                 onNavigateToProfile = onNavigateToProfile,
                 onNavigateToHistory = onNavigateToHistory,
                 onNavigateToShop = onNavigateToShop,
+                onNavigateToAcademy = onNavigateToAcademy,
                 onLogout = onLogout
             )
         }
@@ -313,6 +316,15 @@ fun ProfileScreen(
                         Spacer(modifier = Modifier.height(24.dp))
 
                         if (uiState.userRole == UserRole.BARBER) {
+                            BarberCareOptionsEditor(
+                                selected = uiState.editedCareOptions,
+                                isSpanish = uiState.currentLanguage == AppLanguage.SPANISH,
+                                enabled = !uiState.isSaving,
+                                onOptionChange = viewModel::onCareOptionChange
+                            )
+
+                            Spacer(modifier = Modifier.height(24.dp))
+
                             // SERVICES SECTION
                             Card(
                                 modifier = Modifier.fillMaxWidth(),

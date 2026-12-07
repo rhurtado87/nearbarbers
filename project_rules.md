@@ -10,7 +10,7 @@
 - Async Operations: Coroutines + Flow
 
 ## Authentication
-- **Sign-up:** User chooses account type **Client** or **Barber** on the sign-up screen only. Role is stored in Firestore at `users/{uid}` (`email`, `role`).
+- **Sign-up:** User chooses account type **Client** or **Barber**, provides a full name and a public ID name. A generated six-digit suffix is appended, and the profile (`email`, `role`, `fullName`, `publicId`) and `publicIds/{publicId}` reservation are created atomically.
 - **Login:** Email and password only—no role tabs. After sign-in, app resolves **ADMIN** via configured admin email (`AuthConstants`), otherwise reads `role` from Firestore; if missing, defaults to **CLIENT**.
 - **Firestore:** Rules must allow authenticated users to read/write their own `users/{userId}` document so role can be saved and read.
 

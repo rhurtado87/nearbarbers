@@ -1,0 +1,12 @@
+{
+  "projects": {
+    "default": "nearbarbers-dev"
+  },
+  "targets": {
+    "nearbarbers-dev": {
+      "functions": {
+        "source": "functions"
+      }
+    }
+  }
+}

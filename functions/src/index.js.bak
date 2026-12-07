@@ -1,0 +1,408 @@
+/**
+ * Cloud Functions Entry Point
+ * Authentication & Authorization API Endpoints
+ */
+
+const functions = require("firebase-functions");
+const admin = require("firebase-admin");
+const express = require("express");
+
+// Initialize Firebase Admin
+admin.initializeApp();
+
+// Import services and middleware
+const { authenticate, authorize, errorHandler } = require("./middleware/auth");
+const { AuthService } = require("./services/auth.service");
+const { BarbershopService } = require("./services/barbershop.service");
+const { MembershipService } = require("./services/membership.service");
+const {
+  RegisterRequest,
+  CreateBarbershopRequest,
+  InviteEmployeeRequest,
+} = require("./types");
+const { getClientIp, getUserAgent } = require("./utils/helpers");
+const {
+  ValidationError,
+  NotFoundError,
+} = require("./utils/errors");
+
+// Initialize Express app
+const app = express();
+
+// Middleware
+app.use(express.json());
+
+// ==================== AUTH ENDPOINTS ====================
+
+/**
+ * Register new user
+ * POST /api/auth/register
+ */
+app.post("/api/auth/register", async (req: express.Request, res: express.Response) => {
+  try {
+    const request = req.body as RegisterRequest;
+    const ipAddress = getClientIp(req);
+    const userAgent = getUserAgent(req);
+
+    const result = await AuthService.registerUser(request, ipAddress, userAgent);
+
+    res.status(201).json({
+      success: true,
+      message: "User registered successfully",
+      authToken: result.authToken,
+      user: {
+        uid: result.user.uid,
+        email: result.user.email,
+        fullName: result.user.fullName,
+        phone: result.user.phone,
+        profileImage: result.user.profileImage,
+      },
+    });
+  } catch (error: any) {
+    errorHandler(error, req, res, () => {});
+  }
+});
+
+/**
+ * Get current user
+ * GET /api/auth/me
+ */
+app.get(
+  "/api/auth/me",
+  authenticate,
+  async (req: express.Request, res: express.Response) => {
+    try {
+      const userId = (req as any).uid;
+
+      const user = await AuthService.getUser(userId);
+
+      if (!user) {
+        throw new NotFoundError("User");
+      }
+
+      res.json({
+        success: true,
+        user: {
+          uid: user.uid,
+          email: user.email,
+          fullName: user.fullName,
+          phone: user.phone,
+          profileImage: user.profileImage,
+          preferredBarbershopId: user.preferredBarbershopId,
+        },
+      });
+    } catch (error: any) {
+      errorHandler(error, req, res, () => {});
+    }
+  }
+);
+
+/**
+ * Update user profile
+ * PATCH /api/auth/me
+ */
+app.patch(
+  "/api/auth/me",
+  authenticate,
+  async (req: express.Request, res: express.Response) => {
+    try {
+      const userId = (req as any).uid;
+      const updates = req.body;
+
+      const updatedUser = await AuthService.updateUserProfile(userId, updates);
+
+      res.json({
+        success: true,
+        message: "Profile updated",
+        user: {
+          uid: updatedUser.uid,
+          email: updatedUser.email,
+          fullName: updatedUser.fullName,
+          phone: updatedUser.phone,
+          profileImage: updatedUser.profileImage,
+          preferredBarbershopId: updatedUser.preferredBarbershopId,
+        },
+      });
+    } catch (error: any) {
+      errorHandler(error, req, res, () => {});
+    }
+  }
+);
+
+// ==================== BARBERSHOP ENDPOINTS ====================
+
+/**
+ * Create new barbershop
+ * POST /api/barbershops
+ */
+app.post(
+  "/api/barbershops",
+  authenticate,
+  async (req: express.Request, res: express.Response) => {
+    try {
+      const userId = (req as any).uid;
+      const request = req.body as CreateBarbershopRequest;
+      const ipAddress = getClientIp(req);
+      const userAgent = getUserAgent(req);
+
+      const barbershop = await BarbershopService.createBarbershop(
+        userId,
+        request,
+        ipAddress,
+        userAgent
+      );
+
+      res.status(201).json({
+        success: true,
+        message: "Barbershop created",
+        barbershop: {
+          id: barbershop.id,
+          name: barbershop.name,
+          email: barbershop.email,
+          phone: barbershop.phone,
+          address: barbershop.address,
+          city: barbershop.city,
+          region: barbershop.region,
+          timezone: barbershop.timezone,
+          isActive: barbershop.isActive,
+        },
+      });
+    } catch (error: any) {
+      errorHandler(error, req, res, () => {});
+    }
+  }
+);
+
+/**
+ * Get user's barbershops
+ * GET /api/barbershops
+ */
+app.get(
+  "/api/barbershops",
+  authenticate,
+  async (req: express.Request, res: express.Response) => {
+    try {
+      const userId = (req as any).uid;
+
+      const barbershops = await BarbershopService.getUserBarbershops(userId);
+
+      res.json({
+        success: true,
+        barbershops: barbershops.map((b) => ({
+          id: b.id,
+          name: b.name,
+          email: b.email,
+          phone: b.phone,
+          address: b.address,
+          city: b.city,
+          timezone: b.timezone,
+          isActive: b.isActive,
+        })),
+      });
+    } catch (error: any) {
+      errorHandler(error, req, res, () => {});
+    }
+  }
+);
+
+/**
+ * Get barbershop details
+ * GET /api/barbershops/:barbershopId
+ */
+app.get(
+  "/api/barbershops/:barbershopId",
+  authenticate,
+  authorize(),
+  async (req: express.Request, res: express.Response) => {
+    try {
+      const { barbershopId } = req.params;
+
+      const barbershop = await BarbershopService.getBarbershop(barbershopId);
+
+      if (!barbershop) {
+        throw new NotFoundError("Barbershop");
+      }
+
+      res.json({
+        success: true,
+        barbershop: {
+          id: barbershop.id,
+          name: barbershop.name,
+          email: barbershop.email,
+          phone: barbershop.phone,
+          address: barbershop.address,
+          city: barbershop.city,
+          region: barbershop.region,
+          postalCode: barbershop.postalCode,
+          timezone: barbershop.timezone,
+          logo: barbershop.logo,
+          settings: barbershop.settings,
+        },
+      });
+    } catch (error: any) {
+      errorHandler(error, req, res, () => {});
+    }
+  }
+);
+
+// ==================== MEMBERSHIP ENDPOINTS ====================
+
+/**
+ * Get barbershop members
+ * GET /api/barbershops/:barbershopId/members
+ */
+app.get(
+  "/api/barbershops/:barbershopId/members",
+  authenticate,
+  authorize("view_audit_log"),
+  async (req: express.Request, res: express.Response) => {
+    try {
+      const { barbershopId } = req.params;
+
+      const members = await MembershipService.getBarbershopMembers(barbershopId);
+
+      res.json({
+        success: true,
+        members: members.map((m) => ({
+          id: m.id,
+          userId: m.userId,
+          barbershopId: m.barbershopId,
+          role: m.role,
+          isActive: m.isActive,
+          acceptedAt: m.acceptedAt,
+        })),
+      });
+    } catch (error: any) {
+      errorHandler(error, req, res, () => {});
+    }
+  }
+);
+
+/**
+ * Invite employee
+ * POST /api/barbershops/:barbershopId/members/invite
+ */
+app.post(
+  "/api/barbershops/:barbershopId/members/invite",
+  authenticate,
+  authorize("invite_staff"),
+  async (req: express.Request, res: express.Response) => {
+    try {
+      const userId = (req as any).uid;
+      const { barbershopId } = req.params;
+      const request = req.body as InviteEmployeeRequest;
+      const ipAddress = getClientIp(req);
+      const userAgent = getUserAgent(req);
+
+      const invitation = await MembershipService.inviteEmployee(
+        barbershopId,
+        request.email,
+        request.role,
+        request.permissions || [],
+        userId,
+        ipAddress,
+        userAgent
+      );
+
+      res.status(201).json({
+        success: true,
+        message: "Invitation sent",
+        invitation: {
+          id: invitation.id,
+          email: invitation.email,
+          role: invitation.role,
+          expiresAt: invitation.expiresAt,
+          token: invitation.token, // Share token only in create response
+        },
+      });
+    } catch (error: any) {
+      errorHandler(error, req, res, () => {});
+    }
+  }
+);
+
+/**
+ * Accept invitation
+ * POST /api/invitations/:invitationId/accept
+ */
+app.post(
+  "/api/invitations/:invitationId/accept",
+  authenticate,
+  async (req: express.Request, res: express.Response) => {
+    try {
+      const userId = (req as any).uid;
+      const { invitationId } = req.params;
+      const { token } = req.body;
+      const ipAddress = getClientIp(req);
+      const userAgent = getUserAgent(req);
+
+      if (!token) {
+        throw new ValidationError("Invitation token required");
+      }
+
+      const membership = await MembershipService.acceptInvitation(
+        invitationId,
+        token,
+        userId,
+        ipAddress,
+        userAgent
+      );
+
+      res.json({
+        success: true,
+        message: "Invitation accepted",
+        membership: {
+          id: membership.id,
+          barbershopId: membership.barbershopId,
+          role: membership.role,
+          permissions: membership.permissions,
+        },
+      });
+    } catch (error: any) {
+      errorHandler(error, req, res, () => {});
+    }
+  }
+);
+
+/**
+ * Suspend member
+ * POST /api/barbershops/:barbershopId/members/:userId/suspend
+ */
+app.post(
+  "/api/barbershops/:barbershopId/members/:userId/suspend",
+  authenticate,
+  authorize("suspend_staff"),
+  async (req: express.Request, res: express.Response) => {
+    try {
+      const removerUserId = (req as any).uid;
+      const context = (req as any).context;
+      const { barbershopId, userId } = req.params;
+      const { reason } = req.body;
+      const ipAddress = getClientIp(req);
+      const userAgent = getUserAgent(req);
+
+      await MembershipService.suspendMember(
+        barbershopId,
+        userId,
+        removerUserId,
+        context.role,
+        reason,
+        ipAddress,
+        userAgent
+      );
+
+      res.json({
+        success: true,
+        message: "Member suspended",
+      });
+    } catch (error: any) {
+      errorHandler(error, req, res, () => {});
+    }
+  }
+);
+
+// Error handler
+app.use(errorHandler);
+
+// Export Cloud Function
+export const businessApi = functions.https.onRequest(app);

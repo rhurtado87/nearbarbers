@@ -18,6 +18,7 @@ fun HistoryScreen(
     onNavigateToProfile: () -> Unit,
     onNavigateToHistory: () -> Unit,
     onNavigateToShop: () -> Unit,
+    onNavigateToAcademy: () -> Unit,
     onLogout: () -> Unit
 ) {
     Scaffold(
@@ -31,6 +32,7 @@ fun HistoryScreen(
                 onNavigateToProfile = onNavigateToProfile,
                 onNavigateToHistory = onNavigateToHistory,
                 onNavigateToShop = onNavigateToShop,
+                onNavigateToAcademy = onNavigateToAcademy,
                 onLogout = onLogout
             )
         }

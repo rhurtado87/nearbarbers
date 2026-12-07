@@ -13,12 +13,17 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class SignUpUiState(
+    val fullName: String = "",
+    val publicIdName: String = "",
     val email: String = "",
     val password: String = "",
     val confirmPassword: String = "",
     val selectedRole: UserRole = UserRole.CLIENT,
     val isSignedUp: Boolean = false,
-    val completedRole: UserRole? = null
+    val completedRole: UserRole? = null,
+    val completedPublicId: String? = null,
+    val isPasswordVisible: Boolean = false,
+    val isConfirmPasswordVisible: Boolean = false
 )
 
 @HiltViewModel
@@ -31,6 +36,16 @@ class SignUpViewModel @Inject constructor(
 
     fun onEmailChanged(value: String) {
         _uiState.update { it.copy(email = value) }
+        clearError()
+    }
+
+    fun onFullNameChanged(value: String) {
+        _uiState.update { it.copy(fullName = value) }
+        clearError()
+    }
+
+    fun onPublicIdNameChanged(value: String) {
+        _uiState.update { it.copy(publicIdName = value) }
         clearError()
     }
 
@@ -48,6 +63,14 @@ class SignUpViewModel @Inject constructor(
         _uiState.update { it.copy(selectedRole = role) }
     }
 
+    fun onTogglePasswordVisibility() {
+        _uiState.update { it.copy(isPasswordVisible = !it.isPasswordVisible) }
+    }
+
+    fun onToggleConfirmPasswordVisibility() {
+        _uiState.update { it.copy(isConfirmPasswordVisible = !it.isConfirmPasswordVisible) }
+    }
+
     fun onSignUpClicked() {
         val current = _uiState.value
 
@@ -60,13 +83,15 @@ class SignUpViewModel @Inject constructor(
             setLoading(true)
             clearError()
 
-            val result = signUpUseCase(current.email, current.password, current.selectedRole)
+            val result = signUpUseCase(
+                current.email, current.password, current.selectedRole, current.fullName, current.publicIdName
+            )
 
             result
-                .onSuccess {
+                .onSuccess { publicId ->
                     setLoading(false)
                     _uiState.update {
-                        it.copy(isSignedUp = true, completedRole = current.selectedRole)
+                        it.copy(isSignedUp = true, completedRole = current.selectedRole, completedPublicId = publicId)
                     }
                 }
                 .onFailure { error ->

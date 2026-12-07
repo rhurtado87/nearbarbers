@@ -25,7 +25,7 @@ class BarberRemoteDataSource {
             galleryUrls = listOf(
                 "https://images.unsplash.com/photo-1503951914875-452162b0f3f1",
                 "https://images.unsplash.com/photo-1585747860715-2ba37e788b70",
-                "https://images.unsplash.com/photo-1621605815841-2cd47e06ad2b"
+                "https://images.unsplash.com/photo-1510711070725-068a3a878a99"
             ),
             bio = "Expert in classic cuts and styles.",
             email = "john@example.com",
@@ -46,8 +46,8 @@ class BarberRemoteDataSource {
             zipCode = "11201",
             fullAddress = "456 Main St, Brooklyn, NY 11201",
             galleryUrls = listOf(
-                "https://images.unsplash.com/photo-1599351431247-f579338421f0",
-                "https://images.unsplash.com/photo-1512690196252-747446ff3a25"
+                "https://images.unsplash.com/photo-1462850932907-687c915e3d38",
+                "https://images.unsplash.com/photo-1477764864052-f721644f01a8"
             ),
             bio = "Specializing in the latest trends and modern fades.",
             email = "mike@example.com",
@@ -71,7 +71,7 @@ class BarberRemoteDataSource {
             galleryUrls = listOf(
                 "https://images.unsplash.com/photo-1532710093739-9470acff878f",
                 "https://images.unsplash.com/photo-1605497788044-5a32c7078486",
-                "https://images.unsplash.com/photo-1593702295094-272c6f19d160"
+                "https://images.unsplash.com/photo-1493256338651-d82f7acb2b38"
             ),
             bio = "Master barber with over 10 years of experience.",
             email = "barber@nearbarbers.com",

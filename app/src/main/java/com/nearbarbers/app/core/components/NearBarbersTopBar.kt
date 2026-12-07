@@ -11,6 +11,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.unit.dp
+import com.nearbarbers.app.presentation.messages.LocalMessageNavigation
+import com.nearbarbers.app.core.localization.LocalAppLanguage
+import com.nearbarbers.app.domain.language.AppLanguage
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -23,9 +28,12 @@ fun NearBarbersTopBar(
     onNavigateToProfile: () -> Unit,
     onNavigateToHistory: () -> Unit,
     onNavigateToShop: () -> Unit,
+    onNavigateToAcademy: () -> Unit,
     onLogout: () -> Unit
 ) {
     var showMenu by remember { mutableStateOf(false) }
+    val messages = LocalMessageNavigation.current
+    val spanish = LocalAppLanguage.current == AppLanguage.SPANISH
 
     TopAppBar(
         navigationIcon = {
@@ -61,11 +69,12 @@ fun NearBarbersTopBar(
         actions = {
             Box {
                 IconButton(onClick = { showMenu = true }) {
-                    Icon(
-                        imageVector = Icons.Default.Menu,
-                        contentDescription = "Menu",
-                        tint = Color.White
-                    )
+                    Box {
+                        Icon(imageVector = Icons.Default.Menu, contentDescription = "Menu", tint = Color.White)
+                        if (messages?.hasUnread == true) {
+                            Box(Modifier.align(androidx.compose.ui.Alignment.TopEnd).size(8.dp).background(Color.Red, CircleShape))
+                        }
+                    }
                 }
 
                 DropdownMenu(
@@ -80,6 +89,18 @@ fun NearBarbersTopBar(
                             showMenu = false
                             onNavigateToDashboard()
                         }
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(if (spanish) "Mensajes" else "Messages", color = Color.White)
+                                if (messages?.hasUnread == true) Box(Modifier.size(8.dp).background(Color.Red, CircleShape))
+                                if (messages?.inboxError == true) Text("!", color = Color(0xFFFF8A80))
+                            }
+                        },
+                        leadingIcon = { Icon(Icons.Default.Message, contentDescription = null, tint = Color.White) },
+                        onClick = { showMenu = false; messages?.open?.invoke() },
+                        enabled = messages != null
                     )
                     DropdownMenuItem(
                         text = { Text("Find Barbers", color = Color.White) },
@@ -103,6 +124,14 @@ fun NearBarbersTopBar(
                         onClick = { 
                             showMenu = false
                             onNavigateToHistory()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Academy NB", color = Color.White) },
+                        leadingIcon = { Icon(Icons.Default.School, contentDescription = null, tint = Color.White) },
+                        onClick = {
+                            showMenu = false
+                            onNavigateToAcademy()
                         }
                     )
                     DropdownMenuItem(

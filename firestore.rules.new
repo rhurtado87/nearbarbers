@@ -1,0 +1,219 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // ==================== HELPER FUNCTIONS ====================
+    
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return request.auth.token.email_verified == true;
+    }
+
+    function getUserId() {
+      return request.auth.uid;
+    }
+
+    function hasMembership(userId, barbershopId) {
+      return exists(/databases/$(database)/documents/memberships/$(userId)_$(barbershopId))
+        && get(/databases/$(database)/documents/memberships/$(userId)_$(barbershopId)).data.isActive == true;
+    }
+
+    function getUserMembership(userId, barbershopId) {
+      return get(/databases/$(database)/documents/memberships/$(userId)_$(barbershopId)).data;
+    }
+
+    function hasPermission(userId, barbershopId, permission) {
+      let membership = getUserMembership(userId, barbershopId);
+      return membership.permissions.hasAny([permission])
+        && membership.isActive == true
+        && membership.suspendedAt == null;
+    }
+
+    function isBarbershipOwner(userId, barbershopId) {
+      let membership = getUserMembership(userId, barbershopId);
+      return membership.role == 'OWNER';
+    }
+
+    function isManagerOrOwner(userId, barbershopId) {
+      let membership = getUserMembership(userId, barbershopId);
+      return membership.role in ['OWNER', 'MANAGER'];
+    }
+
+    function isSameUser(userId) {
+      return getUserId() == userId;
+    }
+
+    // ==================== USERS COLLECTION ====================
+
+    match /users/{userId} {
+      // User can only read own profile
+      allow read: if isAuthenticated() && isSameUser(userId);
+      
+      // User can only create own document
+      allow create: if isAuthenticated()
+        && isSameUser(userId)
+        && request.resource.data.uid == userId
+        && request.resource.data.email is string
+        && request.resource.data.fullName is string
+        && request.resource.data.isActive == true
+        && request.resource.data.emailVerified == false;
+      
+      // User can only update own profile
+      allow update: if isAuthenticated()
+        && isSameUser(userId)
+        && resource.data.uid == request.resource.data.uid
+        && resource.data.email == request.resource.data.email
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['uid', 'email', 'createdAt']);
+      
+      // User cannot delete
+      allow delete: if false;
+    }
+
+    // ==================== BARBERSHOPS COLLECTION ====================
+
+    match /barbershops/{barbershopId} {
+      // User can read if they have active membership
+      allow read: if isAuthenticated()
+        && hasMembership(getUserId(), barbershopId);
+      
+      // User cannot create directly (must use API endpoint)
+      allow create: if false;
+      
+      // Only owner can update settings
+      allow update: if isAuthenticated()
+        && hasMembership(getUserId(), barbershopId)
+        && isBarbershipOwner(getUserId(), barbershopId);
+      
+      // User cannot delete
+      allow delete: if false;
+    }
+
+    // ==================== MEMBERSHIPS COLLECTION ====================
+
+    match /memberships/{memberId} {
+      // User can read own memberships
+      allow read: if isAuthenticated()
+        && (resource.data.userId == getUserId()
+          || (hasMembership(getUserId(), resource.data.barbershopId)
+            && hasPermission(getUserId(), resource.data.barbershopId, 'view_audit_log')));
+      
+      // Cannot create directly (must use API endpoint)
+      allow create: if false;
+      
+      // Cannot update directly (must use API endpoint)
+      allow update: if false;
+      
+      // Cannot delete
+      allow delete: if false;
+    }
+
+    // ==================== INVITATIONS COLLECTION ====================
+
+    match /invitations/{invitationId} {
+      // Cannot read (invitations are token-based, not query-based)
+      allow read: if false;
+      
+      // Cannot create directly
+      allow create: if false;
+      
+      // Cannot update directly
+      allow update: if false;
+      
+      // Cannot delete
+      allow delete: if false;
+    }
+
+    // ==================== AUDIT LOG COLLECTION ====================
+
+    match /auditLog/{auditId} {
+      // User can read if they have view_audit_log permission
+      allow read: if isAuthenticated()
+        && hasMembership(getUserId(), resource.data.barbershopId)
+        && hasPermission(getUserId(), resource.data.barbershopId, 'view_audit_log');
+      
+      // Cannot create/update/delete (server only)
+      allow create, update, delete: if false;
+    }
+
+    // ==================== SESSIONS COLLECTION ====================
+
+    match /sessions/{sessionId} {
+      // User can read own sessions
+      allow read: if isAuthenticated()
+        && resource.data.userId == getUserId();
+      
+      // Cannot create/update/delete (server only)
+      allow create, update, delete: if false;
+    }
+
+    // ==================== PUBLIC IDS COLLECTION ====================
+
+    match /publicIds/{publicId} {
+      allow read: if isAuthenticated();
+      allow create: if false;
+      allow update, delete: if false;
+    }
+
+    // ==================== SERVICES COLLECTION ====================
+
+    match /services/{serviceId} {
+      // User can read if they have membership
+      allow read: if isAuthenticated()
+        && hasMembership(getUserId(), resource.data.barbershopId);
+      
+      // Manager/Owner can create
+      allow create: if isAuthenticated()
+        && hasMembership(getUserId(), resource.data.barbershopId)
+        && isManagerOrOwner(getUserId(), resource.data.barbershopId);
+      
+      // Manager/Owner can update
+      allow update: if isAuthenticated()
+        && hasMembership(getUserId(), resource.data.barbershopId)
+        && isManagerOrOwner(getUserId(), resource.data.barbershopId);
+      
+      // Owner can delete
+      allow delete: if isAuthenticated()
+        && hasMembership(getUserId(), resource.data.barbershopId)
+        && isBarbershipOwner(getUserId(), resource.data.barbershopId);
+    }
+
+    // ==================== BOOKINGS COLLECTION ====================
+
+    match /bookings/{bookingId} {
+      // User can read if they have membership
+      allow read: if isAuthenticated()
+        && hasMembership(getUserId(), resource.data.barbershopId)
+        && hasPermission(getUserId(), resource.data.barbershopId, 'view_all_bookings');
+      
+      // Barber can create own bookings
+      allow create: if isAuthenticated()
+        && hasMembership(getUserId(), resource.data.barbershopId);
+      
+      // User can update if they have permission
+      allow update: if isAuthenticated()
+        && hasMembership(getUserId(), resource.data.barbershopId)
+        && (isManagerOrOwner(getUserId(), resource.data.barbershopId)
+          || resource.data.userId == getUserId());
+      
+      // Owner can delete
+      allow delete: if isAuthenticated()
+        && hasMembership(getUserId(), resource.data.barbershopId)
+        && isBarbershipOwner(getUserId(), resource.data.barbershopId);
+    }
+
+    // ==================== PAYMENTS COLLECTION ====================
+
+    match /payments/{paymentId} {
+      // User can read if they have permission
+      allow read: if isAuthenticated()
+        && hasMembership(getUserId(), resource.data.barbershopId)
+        && hasPermission(getUserId(), resource.data.barbershopId, 'view_payments');
+      
+      // Cannot create/update/delete (server only)
+      allow create, update, delete: if false;
+    }
+  }
+}
