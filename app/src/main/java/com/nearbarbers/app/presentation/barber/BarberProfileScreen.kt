@@ -4,6 +4,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.GenericShape
@@ -20,6 +22,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -47,10 +50,16 @@ val ShieldShape = GenericShape { size, _ ->
 fun BarberProfileScreen(
     barber: Barber,
     onNavigateBack: () -> Unit,
-    onBookNow: () -> Unit,
+    onBookNow: (() -> Unit)?,
     onMessage: (() -> Unit)? = null,
-    isPreview: Boolean = false
+    isPreview: Boolean = false,
+    onFavorite: (() -> Unit)? = null,
+    favoriteSaved: Boolean = false,
+    favoriteEnabled: Boolean = false,
+    favoriteTeacher: Boolean = false,
+    onFavoriteRetry: (() -> Unit)? = null
 ) {
+    val spanish = LocalAppLanguage.current == AppLanguage.SPANISH
     Box(modifier = Modifier.fillMaxSize().background(Color(0xFF0F0F0F))) {
         Column(
             modifier = Modifier
@@ -117,7 +126,13 @@ fun BarberProfileScreen(
             // ✅ PROFILE INFO SECTION (Overlapping Hero)
             Column(
                 modifier = Modifier
-                    .offset(y = (-50).dp)
+                    .layout { measurable, constraints ->
+                        val content = measurable.measure(constraints)
+                        val overlap = 50.dp.roundToPx()
+                        val height = (content.height - overlap + 10.dp.roundToPx())
+                            .coerceIn(constraints.minHeight, constraints.maxHeight)
+                        layout(content.width, height) { content.placeRelative(0, -overlap) }
+                    }
                     .padding(horizontal = 16.dp)
             ) {
                 Row(
@@ -185,6 +200,32 @@ fun BarberProfileScreen(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
+                if (onFavorite != null) {
+                    OutlinedButton(onClick = onFavorite, enabled = favoriteEnabled) {
+                        Icon(
+                            if (favoriteSaved) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                            contentDescription = null
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            when {
+                                favoriteSaved && spanish -> "Eliminar de favoritos"
+                                favoriteSaved -> "Remove favorite"
+                                favoriteTeacher && spanish -> "Guardar profesor"
+                                favoriteTeacher -> "Save teacher"
+                                spanish -> "Guardar barbero"
+                                else -> "Save barber"
+                            }
+                        )
+                    }
+                    if (onFavoriteRetry != null) {
+                        TextButton(onClick = onFavoriteRetry) {
+                            Text(if (spanish) "No se pudieron cargar favoritos. Reintentar" else "Couldn't load favorites. Retry")
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(16.dp))
+                }
+
                 // Stats Row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -208,6 +249,32 @@ fun BarberProfileScreen(
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                             style = MaterialTheme.typography.labelMedium.copy(color = Color(0xFF4CAF50), fontWeight = FontWeight.Bold)
                         )
+                    }
+                }
+                if (isPreview || onBookNow != null || onMessage != null) {
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (isPreview || onBookNow != null) {
+                            Button(
+                                onClick = { onBookNow?.invoke() },
+                                enabled = !isPreview && onBookNow != null,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(if (spanish) "Solicitar cita" else "Book appointment")
+                            }
+                        }
+                        if (isPreview || onMessage != null) {
+                            OutlinedButton(
+                                onClick = { onMessage?.invoke() },
+                                enabled = !isPreview && onMessage != null,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(if (spanish) "Mensaje" else "Message")
+                            }
+                        }
                     }
                 }
             }
@@ -246,31 +313,25 @@ fun BarberProfileScreen(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    val portfolioImages = barber.galleryUrls.take(3)
-                    portfolioImages.forEach { url ->
+                if (barber.galleryUrls.isNotEmpty()) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(barber.galleryUrls) { url ->
                         AsyncImage(
                             model = url,
                             contentDescription = "Work sample",
                             modifier = Modifier
-                                .weight(1f)
+                                .width(120.dp)
                                 .height(140.dp)
                                 .clip(RoundedCornerShape(8.dp)),
                             contentScale = ContentScale.Crop
                         )
                     }
-                    
-                    repeat(3 - portfolioImages.size) {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(140.dp)
-                                .background(Color(0xFF1E1E1E), RoundedCornerShape(8.dp))
-                        )
                     }
+                } else {
+                    Text(
+                        if (spanish) "Aún no hay fotos." else "No photos yet.",
+                        color = Color.Gray
+                    )
                 }
             }
 
@@ -308,16 +369,15 @@ fun BarberProfileScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(100.dp))
+            Spacer(modifier = Modifier.height(if (isPreview) 100.dp else 16.dp))
         }
 
-        // ✅ FOOTER BUTTON
-        Surface(
-            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
-            color = Color.Black.copy(alpha = 0.8f),
-            shadowElevation = 8.dp
-        ) {
-            if (isPreview) {
+        if (isPreview) {
+            Surface(
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+                color = Color.Black.copy(alpha = 0.8f),
+                shadowElevation = 8.dp
+            ) {
                 Text(
                     text = "This is how your profile looks to clients.\nUse Dashboard to edit services or gallery.",
                     modifier = Modifier.padding(16.dp),
@@ -325,37 +385,6 @@ fun BarberProfileScreen(
                     style = MaterialTheme.typography.bodySmall,
                     textAlign = TextAlign.Center
                 )
-            } else {
-                Column {
-                    if (onMessage != null) {
-                        Button(onClick = onMessage, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                            Text(if (LocalAppLanguage.current == AppLanguage.SPANISH) "Enviar mensaje" else "Message")
-                        }
-                    }
-                    if (!barber.isVerified) {
-                        Text(
-                            text = if (LocalAppLanguage.current == AppLanguage.SPANISH)
-                                "Las citas no están disponibles hasta que se verifique al barbero."
-                            else "Booking is unavailable until this barber is verified.",
-                            modifier = Modifier.padding(16.dp),
-                            color = Color.Gray,
-                            style = MaterialTheme.typography.bodySmall,
-                            textAlign = TextAlign.Center
-                        )
-                    } else {
-                        Button(
-                            onClick = onBookNow,
-                            modifier = Modifier
-                                .padding(16.dp)
-                                .fillMaxWidth()
-                                .height(56.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4CAF50)),
-                            shape = RoundedCornerShape(14.dp)
-                        ) {
-                            Text("Book Appointment", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                        }
-                    }
-                }
             }
         }
     }

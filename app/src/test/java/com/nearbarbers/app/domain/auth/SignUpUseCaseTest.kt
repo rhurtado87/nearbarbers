@@ -37,15 +37,15 @@ class SignUpUseCaseTest {
     }
 
     @Test
-    fun validNameAndThirteenCharacterIdArePassedToRepository() = runBlocking {
+    fun validNameAndEightCharacterIdArePassedToRepository() = runBlocking {
         val repository = FakeAuthRepository()
         val result = SignUpUseCase(repository)(
-            "user@example.com", "password", UserRole.BARBER, "  Full Name  ", "abcdefghijklm"
+            "user@example.com", "password", UserRole.BARBER, "  Full Name  ", "abcdefgh"
         )
 
-        assertEquals("abcdefghijklm_123456", result.getOrThrow())
+        assertEquals("abcdefgh_123456", result.getOrThrow())
         assertEquals("Full Name", repository.savedName)
-        assertEquals("abcdefghijklm", repository.savedPublicIdName)
+        assertEquals("abcdefgh", repository.savedPublicIdName)
     }
 
     @Test
@@ -53,7 +53,7 @@ class SignUpUseCaseTest {
         val repository = FakeAuthRepository()
         val signUp = SignUpUseCase(repository)
         assertTrue(signUp("user@example.com", "password", UserRole.CLIENT, " ", "name").isFailure)
-        for (invalidId in listOf("", "abcdefghijklmn", "Name", "with space", "name-1")) {
+        for (invalidId in listOf("", "abcdefghi", "Name", "with space", "name-1")) {
             assertTrue(signUp("user@example.com", "password", UserRole.CLIENT, "Name", invalidId).isFailure)
         }
         assertTrue(signUp("user@example.com", "password", UserRole.ADMIN, "Name", "name").isFailure)

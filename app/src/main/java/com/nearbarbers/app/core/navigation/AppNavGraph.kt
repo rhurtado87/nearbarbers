@@ -1,18 +1,48 @@
 package com.nearbarbers.app.core.navigation
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.dialog
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.nearbarbers.app.domain.auth.UserRole
 import com.nearbarbers.app.domain.barber.Barber
+import com.nearbarbers.app.core.components.LocalSettingsNavigation
+import com.nearbarbers.app.core.components.LocalFavoritesNavigation
+import com.nearbarbers.app.core.localization.LocalAppLanguage
+import com.nearbarbers.app.domain.language.AppLanguage
+import com.nearbarbers.app.presentation.favorites.FavoriteEvent
+import com.nearbarbers.app.presentation.favorites.FavoriteKind
+import com.nearbarbers.app.presentation.favorites.FavoritesScreen
+import com.nearbarbers.app.presentation.favorites.FavoritesViewModel
 import com.nearbarbers.app.presentation.academy.AcademyScreen
 import com.nearbarbers.app.presentation.admin.AdminScreen
 import com.nearbarbers.app.presentation.auth.WelcomeScreen
@@ -20,6 +50,7 @@ import com.nearbarbers.app.presentation.auth.login.LoginScreen
 import com.nearbarbers.app.presentation.auth.signup.SignUpScreen
 import com.nearbarbers.app.presentation.barber.*
 import com.nearbarbers.app.presentation.booking.BookingScreen
+import com.nearbarbers.app.presentation.booking.ScheduleScreen
 import com.nearbarbers.app.presentation.confirmation.ConfirmationScreen
 import com.nearbarbers.app.presentation.payment.PaymentScreen
 import com.nearbarbers.app.presentation.profile.ProfileScreen
@@ -32,6 +63,8 @@ import com.nearbarbers.app.presentation.messages.LocalMessageNavigation
 import com.nearbarbers.app.presentation.messages.MessageNavigation
 import com.nearbarbers.app.presentation.messages.MessagesScreen
 import com.nearbarbers.app.presentation.messages.MessagesViewModel
+import com.nearbarbers.app.presentation.settings.SettingsScreen
+import kotlinx.coroutines.launch
 
 @Composable
 fun AppNavGraph(
@@ -41,8 +74,43 @@ fun AppNavGraph(
     val userRole by mainViewModel.userRole.collectAsState()
     val messagesViewModel: MessagesViewModel = hiltViewModel()
     val messagesState by messagesViewModel.uiState.collectAsState()
+    val favoritesViewModel: FavoritesViewModel = hiltViewModel()
+    val favoritesState by favoritesViewModel.state.collectAsState()
+    val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val spanish = LocalAppLanguage.current == AppLanguage.SPANISH
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (!granted) scope.launch {
+            snackbar.showSnackbar(if (spanish) "Activa las notificaciones en los ajustes del teléfono." else "Enable notifications in your phone settings.")
+        }
+    }
+    val requestNotifications: () -> Unit = {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+    LaunchedEffect(userRole) { favoritesViewModel.activate(userRole == UserRole.CLIENT) }
+    LaunchedEffect(lifecycle, spanish) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            favoritesViewModel.events.collect { event ->
+                when (event) {
+                    is FavoriteEvent.Alert -> snackbar.showSnackbar(
+                        if (spanish) "¡${event.name} está disponible hoy!" else "${event.name} is in today!"
+                    )
+                    FavoriteEvent.Saved -> requestNotifications()
+                    FavoriteEvent.Error -> snackbar.showSnackbar(
+                        if (spanish) "No se pudo actualizar favoritos o avisos. Reintenta." else "Couldn't update favorites or alerts. Please retry."
+                    )
+                }
+            }
+        }
+    }
 
     val onLogout: () -> Unit = {
+        favoritesViewModel.activate(false)
         mainViewModel.logout() // ✅ Added call to MainViewModel logout to clear local state
         navController.navigate("welcome") {
             popUpTo(0) { inclusive = true }
@@ -65,7 +133,9 @@ fun AppNavGraph(
     }
 
     val onNavigateToProfile: () -> Unit = { navController.navigate("profile") }
-    val onNavigateToHistory: () -> Unit = { navController.navigate("history") }
+    val onNavigateToHistory: () -> Unit = {
+        navController.navigate(if (userRole == UserRole.CLIENT) "client_appointments" else "history")
+    }
     val onNavigateToShop: () -> Unit = { navController.navigate("shop") }
     val onNavigateToAcademy: () -> Unit = {
         navController.navigate("academy") { launchSingleTop = true }
@@ -80,8 +150,13 @@ fun AppNavGraph(
     CompositionLocalProvider(
         LocalMessageNavigation provides MessageNavigation(
             openMessages, messagesState.conversations.any { it.unread }, messagesState.inboxError
-        )
+        ),
+        LocalSettingsNavigation provides { navController.navigate("settings") { launchSingleTop = true } },
+        LocalFavoritesNavigation provides if (userRole == UserRole.CLIENT) {
+            { navController.navigate("favorites") { launchSingleTop = true } }
+        } else null
     ) {
+    Box(Modifier.fillMaxSize()) {
     NavHost(
         navController = navController,
         startDestination = "welcome"
@@ -127,7 +202,7 @@ fun AppNavGraph(
                     mainViewModel.refreshUserRole()
                     when (role) {
                         UserRole.BARBER -> {
-                            navController.navigate("barber_onboarding") {
+                            navController.navigate("barber_dashboard") {
                                 popUpTo(0) { inclusive = true }
                             }
                         }
@@ -146,24 +221,6 @@ fun AppNavGraph(
             )
         }
 
-        composable("barber_onboarding") {
-            BarberOnboardingScreen(
-                onNavigateToHome = onNavigateToHome,
-                onNavigateBack = onNavigateBack,
-                onNavigateToDashboard = onNavigateToDashboard,
-                onNavigateToProfile = onNavigateToProfile,
-                onNavigateToHistory = onNavigateToHistory,
-                onNavigateToShop = onNavigateToShop,
-                onNavigateToAcademy = onNavigateToAcademy,
-                onLogout = onLogout,
-                onSkip = {
-                    navController.navigate("barber_dashboard") {
-                        popUpTo("barber_onboarding") { inclusive = true }
-                    }
-                }
-            )
-        }
-
         composable("admin") {
             AdminScreen(
                 onLogout = onLogout,
@@ -174,12 +231,39 @@ fun AppNavGraph(
                 onNavigateToHistory = onNavigateToHistory,
                 onNavigateToShop = onNavigateToShop,
                 onNavigateToAcademy = onNavigateToAcademy,
-                onNavigateToVerificationReview = { navController.navigate("verification_review") }
+                onNavigateToVerificationReview = { navController.navigate("teacher_review") }
             )
         }
 
-        composable("verification_review") {
-            VerificationReviewScreen(onBack = onNavigateBack)
+        composable("teacher_review") {
+            com.nearbarbers.app.presentation.teacher.TeacherReviewScreen(onBack = onNavigateBack)
+        }
+
+        composable("settings") {
+            SettingsScreen(onBackClick = onNavigateBack)
+        }
+
+        composable("favorites") {
+            FavoritesScreen(
+                state = favoritesState,
+                onBack = onNavigateBack,
+                onRetry = favoritesViewModel::retry,
+                onOpen = { barber, kind ->
+                    navController.currentBackStackEntry?.savedStateHandle?.set("barber", barber)
+                    navController.currentBackStackEntry?.savedStateHandle?.set("favoriteKind", kind.name)
+                    navController.currentBackStackEntry?.savedStateHandle?.set("isPreview", false)
+                    navController.navigate("barber_profile")
+                },
+                onAlertsChanged = { favorite, enabled ->
+                    favoritesViewModel.setAlerts(favorite, enabled)
+                    if (enabled) requestNotifications()
+                },
+                onRemove = { favoritesViewModel.toggle(it.providerId, it.kind) }
+            )
+        }
+
+        composable("teacher_dashboard") {
+            com.nearbarbers.app.presentation.teacher.TeacherDashboardScreen(onBack = onNavigateBack)
         }
 
         composable("barber_dashboard") {
@@ -191,8 +275,9 @@ fun AppNavGraph(
                 onNavigateToHistory = onNavigateToHistory,
                 onNavigateToShop = onNavigateToShop,
                 onNavigateToAcademy = onNavigateToAcademy,
-                onNavigateToVerification = { navController.navigate("barber_onboarding") },
+                onNavigateToVerification = { navController.navigate("teacher_dashboard") },
                 onNavigateToAppointments = { navController.navigate("appointments") },
+                onNavigateToSchedule = { navController.navigate("appointment_schedule") },
                 onViewPublicProfile = { barber ->
                     navController.currentBackStackEntry?.savedStateHandle?.set("barber", barber)
                     navController.currentBackStackEntry?.savedStateHandle?.set("isPreview", true)
@@ -207,6 +292,7 @@ fun AppNavGraph(
                 onBarberSelected = { barber ->
                     navController.currentBackStackEntry?.savedStateHandle?.set("barber", barber)
                     navController.currentBackStackEntry?.savedStateHandle?.set("isPreview", false)
+                    navController.currentBackStackEntry?.savedStateHandle?.set("favoriteKind", FavoriteKind.BARBER.name)
                     navController.navigate("barber_profile")
                 },
                 onNavigateBack = onNavigateBack,
@@ -223,41 +309,50 @@ fun AppNavGraph(
         composable("barber_profile") {
             val barber = navController.previousBackStackEntry?.savedStateHandle?.get<Barber>("barber")
             val isPreview = navController.previousBackStackEntry?.savedStateHandle?.get<Boolean>("isPreview") ?: false
+            val favoriteKind = if (navController.previousBackStackEntry?.savedStateHandle?.get<String>("favoriteKind") == FavoriteKind.TEACHER.name) {
+                FavoriteKind.TEACHER
+            } else FavoriteKind.BARBER
             barber?.let {
+                val favorite = favoritesState.favorites.find { saved -> saved.providerId == it.id && saved.kind == favoriteKind }
                 BarberProfileScreen(
                     barber = it,
                     onNavigateBack = {
                         navController.popBackStack()
                     },
-                    onBookNow = {
-                        navController.navigate("booking")
-                    },
+                    onBookNow = if (!isPreview && userRole == UserRole.CLIENT && favoriteKind == FavoriteKind.BARBER) {
+                        { navController.navigate("booking/${Uri.encode(it.id)}") }
+                    } else null,
                     onMessage = if (!isPreview && userRole == UserRole.CLIENT) {
                         {
                             openMessages()
                             messagesViewModel.start(it.id) {}
                         }
                     } else null,
-                    isPreview = isPreview
+                    isPreview = isPreview,
+                    onFavorite = if (!isPreview && userRole == UserRole.CLIENT) {
+                        { favoritesViewModel.toggle(it.id, favoriteKind) }
+                    } else null,
+                    favoriteSaved = favorite != null,
+                    favoriteEnabled = favoritesState.loaded && !favoritesViewModel.isBusy(it.id, favoriteKind),
+                    favoriteTeacher = favoriteKind == FavoriteKind.TEACHER,
+                    onFavoriteRetry = if (favoritesState.error && userRole == UserRole.CLIENT) favoritesViewModel::retry else null
                 )
             }
         }
 
-        composable("booking") {
+        dialog(
+            "booking/{barberId}",
+            arguments = listOf(navArgument("barberId") { type = NavType.StringType }),
+            dialogProperties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)
+        ) { entry ->
             BookingScreen(
-                onProceedToPayment = { tipAmount, totalAmount ->
-                    navController.navigate("payment/temp_booking/$tipAmount/$totalAmount")
-                },
-                onNavigateBack = onNavigateBack,
-                onNavigateToHome = onNavigateToHome,
-                onNavigateToDashboard = onNavigateToDashboard,
-                onNavigateToProfile = onNavigateToProfile,
-                onNavigateToHistory = onNavigateToHistory,
-                onNavigateToShop = onNavigateToShop,
-                onNavigateToAcademy = onNavigateToAcademy,
-                onLogout = onLogout
+                barberId = requireNotNull(entry.arguments?.getString("barberId")),
+                onBack = onNavigateBack,
+                onAppointments = { navController.navigate("client_appointments") }
             )
         }
+        composable("appointment_schedule") { ScheduleScreen(onBack = onNavigateBack) }
+        composable("client_appointments") { AppointmentsScreen(onBack = onNavigateBack, isClient = true) }
 
         composable(
             route = "payment/{bookingId}/{tipAmount}/{totalAmount}",
@@ -349,7 +444,7 @@ fun AppNavGraph(
             )
         }
 
-        composable("academy") {
+        composable("academy") { academyEntry ->
             AcademyScreen(
                 onNavigateBack = onNavigateBack,
                 onNavigateToHome = onNavigateToHome,
@@ -358,6 +453,14 @@ fun AppNavGraph(
                 onNavigateToHistory = onNavigateToHistory,
                 onNavigateToShop = onNavigateToShop,
                 onNavigateToAcademy = onNavigateToAcademy,
+                onViewTeacherProfile = { barber ->
+                    if (navController.currentBackStackEntry == academyEntry) {
+                        academyEntry.savedStateHandle["barber"] = barber
+                        academyEntry.savedStateHandle["isPreview"] = false
+                        academyEntry.savedStateHandle["favoriteKind"] = FavoriteKind.TEACHER.name
+                        navController.navigate("barber_profile")
+                    }
+                },
                 onLogout = onLogout
             )
         }
@@ -367,6 +470,8 @@ fun AppNavGraph(
         composable("appointments") {
             AppointmentsScreen(onBack = onNavigateBack)
         }
+    }
+    SnackbarHost(snackbar, modifier = Modifier.align(Alignment.BottomCenter))
     }
     }
 }

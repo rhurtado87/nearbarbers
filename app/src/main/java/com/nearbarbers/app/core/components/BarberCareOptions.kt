@@ -61,12 +61,6 @@ fun BarberCareOptionsEditor(
                 )
             }
         }
-        Text(
-            if (isSpanish) "Prototipo: los cambios no se publican y se borran al reiniciar. La verificación sigue siendo necesaria para aceptar citas."
-            else "Prototype: changes are not published and are lost on restart. Verification is still required to accept bookings.",
-            color = Color(0xFFFFC46B),
-            style = MaterialTheme.typography.bodySmall
-        )
         BarberCareOption.entries.forEach { option ->
             val checked = option in selected
             Card(
@@ -117,12 +111,6 @@ fun BarberCareOptionsPreview(selected: Set<BarberCareOption>, isSpanish: Boolean
             color = Color.White,
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold
-        )
-        Text(
-            if (isSpanish) "Vista previa del prototipo; estas opciones no están publicadas."
-            else "Prototype preview; these options are not published.",
-            color = Color(0xFFFFC46B),
-            style = MaterialTheme.typography.bodySmall
         )
         BarberCareOption.entries.filter { it in selected }.chunked(2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {

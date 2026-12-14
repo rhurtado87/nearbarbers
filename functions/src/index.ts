@@ -10,6 +10,8 @@ const cors = require("cors");
 const { manageAdminContent } = require("./adminContent");
 const { messaging } = require("./messaging");
 const { manageBarberVerification, manageAppointmentStatus } = require("./barberAppointments");
+const { booking } = require("./booking");
+const { publishFavoriteAlerts, sendFavoriteAlert } = require("./favoriteAlerts");
 
 // Initialize Firebase Admin
 admin.initializeApp();
@@ -115,3 +117,10 @@ exports.manageAdminContent = functions.https.onCall(manageAdminContent);
 exports.messaging = functions.https.onCall(messaging);
 exports.manageBarberVerification = functions.https.onCall(manageBarberVerification);
 exports.manageAppointmentStatus = functions.https.onCall(manageAppointmentStatus);
+exports.booking = functions.https.onCall(booking);
+exports.favoritePresenceChanged = functions.runWith({ failurePolicy: true })
+  .firestore.document("barbers/{barberId}").onUpdate((change, context) =>
+    publishFavoriteAlerts(change.before.data(), change.after.data(), context.params.barberId, context.eventId, context.timestamp));
+exports.favoriteAlertCreated = functions.runWith({ failurePolicy: true })
+  .firestore.document("users/{clientId}/favoriteAlerts/{alertId}").onCreate((snapshot, context) =>
+    sendFavoriteAlert(context.params.alertId, context.params.clientId, snapshot.data()));

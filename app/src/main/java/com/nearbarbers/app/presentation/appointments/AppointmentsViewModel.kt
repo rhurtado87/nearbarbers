@@ -39,8 +39,12 @@ class AppointmentsViewModel @Inject constructor(
     val uiState: StateFlow<AppointmentsState> = state
     private var listener: ListenerRegistration? = null
     private var loadVersion = 0
+    private var clientMode = false
 
-    init { refresh() }
+    fun activate(isClient: Boolean) {
+        clientMode = isClient
+        refresh()
+    }
 
     fun refresh() {
         listener?.remove()
@@ -51,7 +55,7 @@ class AppointmentsViewModel @Inject constructor(
             return
         }
         state.update { it.copy(loading = true, error = null) }
-        val query = db.collection("appointments").whereEqualTo("barberId", uid)
+        val query = db.collection("appointments").whereEqualTo(if (clientMode) "userId" else "barberId", uid)
         query.get(Source.SERVER).addOnFailureListener {
             if (version == loadVersion && state.value.loading) {
                 Log.e("Appointments", "Appointment server check failed", it)
@@ -70,7 +74,8 @@ class AppointmentsViewModel @Inject constructor(
                             val status = requireNotNull(doc.getString("status"))
                             require(status in setOf("PENDING", "APPROVED", "DECLINED", "CANCELLED", "COMPLETED"))
                             AppointmentItem(
-                                doc.id, requireNotNull(doc.getString("clientName")),
+                                doc.id, if (clientMode) doc.getString("barberName") ?: "Barber (name unavailable)"
+                                    else requireNotNull(doc.getString("clientName")),
                                 requireNotNull(doc.getString("serviceName")),
                                 requireNotNull(doc.getTimestamp("startsAt")), status
                             ).also { require(it.client.isNotBlank() && it.service.isNotBlank()) }
@@ -96,6 +101,18 @@ class AppointmentsViewModel @Inject constructor(
             .addOnFailureListener {
                 Log.e("Appointments", "Appointment decision failed", it)
                 state.update { current -> current.copy(saving = false, error = it.localizedMessage ?: "Appointment update failed.") }
+            }
+    }
+
+    fun cancel(id: String) {
+        if (state.value.saving) return
+        state.update { it.copy(saving = true, error = null) }
+        FirebaseFunctions.getInstance().getHttpsCallable("booking")
+            .call(mapOf("operation" to "cancel", "id" to id))
+            .addOnSuccessListener { state.update { it.copy(saving = false) } }
+            .addOnFailureListener {
+                Log.e("Appointments", "Appointment cancellation failed", it)
+                state.update { current -> current.copy(saving = false, error = it.localizedMessage ?: "Cancellation failed.") }
             }
     }
 

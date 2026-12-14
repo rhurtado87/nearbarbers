@@ -1,180 +1,178 @@
 package com.nearbarbers.app.presentation.settings
 
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.nearbarbers.app.core.localization.AppStrings
+import com.nearbarbers.app.core.localization.CompactLanguageSwitch
+import com.nearbarbers.app.core.localization.LocalAppLanguage
 import com.nearbarbers.app.domain.language.AppLanguage
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
-    userId: String,
-    viewModel: SettingsViewModel = hiltViewModel(),
     onBackClick: () -> Unit,
-    currentLanguage: AppLanguage = AppLanguage.ENGLISH
+    viewModel: SettingsViewModel = hiltViewModel()
 ) {
-    val uiState by viewModel.uiState.collectAsState()
-    val isLoading by viewModel.isLoading.collectAsState()
-    val errorMessage by viewModel.errorMessage.collectAsState()
-    
-    val strings = AppStrings.getStrings(currentLanguage)
+    val state by viewModel.uiState.collectAsState()
+    val spanish = LocalAppLanguage.current == AppLanguage.SPANISH
+    var showPasswordDialog by remember { mutableStateOf(false) }
 
-    Surface(
-        modifier = Modifier.fillMaxSize(),
-        color = Color(0xFFF8F9FA)
-    ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            // Header
+    LaunchedEffect(state.passwordChangeVersion) {
+        if (state.passwordChangeVersion > 0) {
+            showPasswordDialog = false
+        }
+    }
+
+    Scaffold(
+        topBar = {
             TopAppBar(
-                title = { Text(strings.settings) },
+                title = { Text(if (spanish) "Configuración" else "Settings") },
                 navigationIcon = {
                     IconButton(onClick = onBackClick) {
-                        Icon(Icons.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = if (spanish) "Volver" else "Back")
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color(0xFF2A9D8F)
-                )
-            )
-
-            // Language Section
-            if (isLoading && uiState.supportedLanguages.isEmpty()) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(color = Color(0xFF2A9D8F))
                 }
-            } else if (errorMessage != null) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(16.dp),
-                    contentAlignment = Alignment.Center
+            )
+        },
+        containerColor = Color(0xFF121212)
+    ) { padding ->
+        Column(
+            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Text(if (spanish) "Idioma" else "Language", color = Color.White, style = MaterialTheme.typography.titleLarge)
+            CompactLanguageSwitch(onLanguageChanged = viewModel::changeLanguage)
+            if (state.languageError) {
+                Text(
+                    if (spanish) "No se pudo guardar el idioma. Inténtalo de nuevo." else "Could not save language. Please try again.",
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+            HorizontalDivider()
+            Text(if (spanish) "Cambiar contraseña" else "Change password", color = Color.White, style = MaterialTheme.typography.titleLarge)
+            if (state.passwordAvailable) {
+                Button(
+                    onClick = {
+                        viewModel.clearPasswordMessage()
+                        showPasswordDialog = true
+                    },
+                    enabled = !state.changingPassword
                 ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Text(
-                            text = errorMessage ?: "",
-                            color = Color(0xFFE74C3C)
-                        )
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Button(onClick = onBackClick) {
-                            Text(strings.ok)
-                        }
-                    }
+                    Text(if (spanish) "Cambiar contraseña" else "Change password")
                 }
             } else {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(16.dp)
-                ) {
-                    item {
-                        Text(
-                            text = strings.language,
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            modifier = Modifier.padding(bottom = 12.dp)
+                Text(
+                    if (spanish) "Disponible para cuentas con correo y contraseña. Para otras cuentas, cambia la contraseña con tu proveedor de acceso."
+                    else "Available for email/password accounts. For other accounts, change your password with your sign-in provider.",
+                    color = Color.LightGray
+                )
+            }
+            if (!showPasswordDialog) state.passwordMessage?.let { message ->
+                Text(
+                    passwordMessage(message, spanish),
+                    color = if (message == PasswordMessage.SUCCESS) Color(0xFF4CAF50) else Color(0xFFFF8A80)
+                )
+            }
+        }
+        if (showPasswordDialog) {
+            var currentPassword by remember { mutableStateOf("") }
+            var newPassword by remember { mutableStateOf("") }
+            var confirmation by remember { mutableStateOf("") }
+            val dismiss = {
+                if (!state.changingPassword) {
+                    showPasswordDialog = false
+                    viewModel.clearPasswordMessage()
+                }
+            }
+            AlertDialog(
+                onDismissRequest = dismiss,
+                containerColor = Color(0xFF1E1E1E),
+                title = { Text(if (spanish) "Cambiar contraseña" else "Change password", color = Color.White) },
+                text = {
+                    Column(
+                        Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        PasswordField(
+                            currentPassword, { currentPassword = it; viewModel.clearPasswordMessage() },
+                            if (spanish) "Contraseña actual" else "Current password", state.changingPassword
                         )
-                    }
-
-                    items(uiState.supportedLanguages) { language ->
-                        LanguageOptionCard(
-                            language = language,
-                            isSelected = language == uiState.selectedLanguage,
-                            onClick = {
-                                viewModel.updateSelectedLanguage(language)
-                                viewModel.changeLanguage(userId, language)
-                            }
+                        PasswordField(
+                            newPassword, { newPassword = it; viewModel.clearPasswordMessage() },
+                            if (spanish) "Nueva contraseña" else "New password", state.changingPassword
                         )
-                        Spacer(modifier = Modifier.height(8.dp))
-                    }
-
-                    item {
-                        Spacer(modifier = Modifier.height(16.dp))
-                        
-                        if (uiState.isLanguageChanged) {
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = CardDefaults.cardColors(containerColor = Color(0xFFE8F5E9))
-                            ) {
-                                Text(
-                                    text = strings.languageChanged,
-                                    color = Color(0xFF2ECC71),
-                                    modifier = Modifier.padding(16.dp),
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
+                        PasswordField(
+                            confirmation, { confirmation = it; viewModel.clearPasswordMessage() },
+                            if (spanish) "Confirmar nueva contraseña" else "Confirm new password", state.changingPassword
+                        )
+                        state.passwordMessage?.let { message ->
+                            if (message != PasswordMessage.SUCCESS) {
+                                Text(passwordMessage(message, spanish), color = Color(0xFFFF8A80))
                             }
                         }
                     }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = { viewModel.changePassword(currentPassword, newPassword, confirmation) },
+                        enabled = !state.changingPassword
+                    ) {
+                        Text(if (state.changingPassword) {
+                            if (spanish) "Guardando..." else "Saving..."
+                        } else {
+                            if (spanish) "Guardar" else "Save"
+                        })
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = dismiss, enabled = !state.changingPassword) {
+                        Text(if (spanish) "Cancelar" else "Cancel")
+                    }
                 }
-            }
+            )
         }
     }
 }
 
 @Composable
-private fun LanguageOptionCard(
-    language: AppLanguage,
-    isSelected: Boolean,
-    onClick: () -> Unit
-) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(
-            containerColor = if (isSelected) Color(0xFF2A9D8F).copy(alpha = 0.1f) else Color.White
-        ),
-        shape = MaterialTheme.shapes.medium,
-        elevation = CardDefaults.cardElevation(2.dp)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = language.displayName,
-                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold)
-                )
-                Text(
-                    text = language.code.uppercase(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.Gray
-                )
-            }
+private fun PasswordField(value: String, onChange: (String) -> Unit, label: String, busy: Boolean) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        label = { Text(label) },
+        enabled = !busy,
+        singleLine = true,
+        visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        modifier = Modifier.fillMaxWidth(),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedTextColor = Color.White,
+            unfocusedTextColor = Color.White,
+            focusedLabelColor = Color.LightGray,
+            unfocusedLabelColor = Color.LightGray,
+            focusedBorderColor = Color(0xFF4CAF50),
+            unfocusedBorderColor = Color.Gray
+        )
+    )
+}
 
-            if (isSelected) {
-                Icon(
-                    Icons.Filled.Check,
-                    contentDescription = "Selected",
-                    tint = Color(0xFF2A9D8F),
-                    modifier = Modifier.size(24.dp)
-                )
-            }
-        }
-    }
+private fun passwordMessage(message: PasswordMessage, spanish: Boolean): String = when (message) {
+    PasswordMessage.CURRENT_REQUIRED -> if (spanish) "Introduce tu contraseña actual." else "Enter your current password."
+    PasswordMessage.TOO_SHORT -> if (spanish) "La nueva contraseña debe tener al menos 6 caracteres." else "The new password must be at least 6 characters."
+    PasswordMessage.MISMATCH -> if (spanish) "Las contraseñas nuevas no coinciden." else "The new passwords do not match."
+    PasswordMessage.UNAVAILABLE -> if (spanish) "Inicia sesión con una cuenta de correo y contraseña." else "Sign in with an email/password account."
+    PasswordMessage.INVALID_CREDENTIALS -> if (spanish) "No se pudo verificar la contraseña actual." else "Could not verify the current password."
+    PasswordMessage.FAILED -> if (spanish) "No se pudo cambiar la contraseña. Inténtalo de nuevo." else "Could not change the password. Please try again."
+    PasswordMessage.SUCCESS -> if (spanish) "Contraseña cambiada correctamente." else "Password changed successfully."
 }

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -16,7 +17,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.nearbarbers.app.core.components.NearBarbersTopBar
+import com.nearbarbers.app.core.localization.LocalAppLanguage
 import com.nearbarbers.app.domain.barber.Barber
+import com.nearbarbers.app.domain.language.AppLanguage
 import java.util.Locale
 
 @Composable
@@ -35,12 +38,13 @@ fun BarberListScreen(
     val uiState by viewModel.uiState.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val errorMessage by viewModel.errorMessage.collectAsState()
+    val isSpanish = LocalAppLanguage.current == AppLanguage.SPANISH
 
     Scaffold(
         topBar = {
             NearBarbersTopBar(
-                title = "Find Barbers",
-                subtitle = "Select your preferred barber",
+                title = if (isSpanish) "Buscar barberos" else "Find Barbers",
+                subtitle = if (isSpanish) "Barberos trabajando hoy" else "Barbers working today",
                 onNavigateBack = onNavigateBack,
                 onNavigateToHome = onNavigateToHome,
                 onNavigateToDashboard = onNavigateToDashboard,
@@ -71,9 +75,16 @@ fun BarberListScreen(
                         onValueChange = { viewModel.onSearchQueryChange(it) },
                         placeholder = {
                             Text(
-                                "Search name, location, or service (e.g. Haircut)",
+                                if (isSpanish) "Buscar nombre, ciudad o especialidad" else "Search name, city, or specialty",
                                 color = Color(0xFF888888)
                             )
+                        },
+                        trailingIcon = {
+                            if (uiState.searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { viewModel.onSearchQueryChange("") }) {
+                                    Icon(Icons.Default.Clear, contentDescription = if (isSpanish) "Borrar búsqueda" else "Clear search", tint = Color.White)
+                                }
+                            }
                         },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
@@ -86,30 +97,12 @@ fun BarberListScreen(
                         )
                     )
                     Spacer(modifier = Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Start,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        FilterChip(
-                            selected = uiState.availableOnly,
-                            onClick = {
-                                viewModel.onAvailableOnlyChange(!uiState.availableOnly)
-                            },
-                            label = {
-                                Text(
-                                    "Available only",
-                                    style = MaterialTheme.typography.labelLarge
-                                )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = Color(0xFF2D5016),
-                                selectedLabelColor = Color.White,
-                                containerColor = Color(0xFF2A2A2A),
-                                labelColor = Color(0xFFB0B0B0)
-                            )
-                        )
-                    }
+                    Text(
+                        if (isSpanish) "El estado de trabajo no indica citas disponibles."
+                        else "Working status does not indicate available appointments.",
+                        color = Color.LightGray,
+                        style = MaterialTheme.typography.bodySmall
+                    )
                 }
 
                 when {
@@ -143,20 +136,35 @@ fun BarberListScreen(
                                     containerColor = Color(0xFF4CAF50)
                                 )
                             ) {
-                                Text("Retry")
+                                Text(if (isSpanish) "Reintentar" else "Retry")
                             }
                         }
                     }
 
                     uiState.filteredBarbers.isEmpty() -> {
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center
+                        Column(
+                            modifier = Modifier.fillMaxSize().padding(24.dp),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(
-                                "No barbers found",
+                                if (uiState.searchQuery.isNotBlank()) {
+                                    if (isSpanish) "Ningún barbero trabajando coincide con tu búsqueda."
+                                    else "No working barbers match your search."
+                                } else {
+                                    if (isSpanish) "No hay barberos trabajando en este momento."
+                                    else "No barbers are working right now."
+                                },
                                 color = Color(0xFF888888)
                             )
+                            if (uiState.searchQuery.isNotBlank()) {
+                                TextButton(onClick = { viewModel.onSearchQueryChange("") }) {
+                                    Text(if (isSpanish) "Borrar búsqueda" else "Clear search")
+                                }
+                            }
+                            TextButton(onClick = viewModel::retryLoadBarbers) {
+                                Text(if (isSpanish) "Actualizar" else "Refresh")
+                            }
                         }
                     }
 
@@ -171,6 +179,7 @@ fun BarberListScreen(
                                 BarberCard(
                                     barber = barber,
                                     isSelected = uiState.selectedBarber?.id == barber.id,
+                                    isSpanish = isSpanish,
                                     onClick = {
                                         viewModel.selectBarber(barber)
                                         onBarberSelected(barber)
@@ -189,6 +198,7 @@ fun BarberListScreen(
 private fun BarberCard(
     barber: Barber,
     isSelected: Boolean,
+    isSpanish: Boolean,
     onClick: () -> Unit
 ) {
     Card(
@@ -219,25 +229,23 @@ private fun BarberCard(
                             color = Color.White
                         )
                     )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        repeat(5) { index ->
-                            Icon(
-                                Icons.Filled.Star,
-                                contentDescription = "Rating",
-                                tint = if (index < barber.rating.toInt()) Color(0xFFFFB74D) else Color(0xFF444444),
-                                modifier = Modifier.size(14.dp)
+                    if (barber.rating > 0) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            repeat(5) { index ->
+                                Icon(
+                                    Icons.Filled.Star,
+                                    contentDescription = "Rating",
+                                    tint = if (index < barber.rating.toInt()) Color(0xFFFFB74D) else Color(0xFF444444),
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = String.format(Locale.getDefault(), "%.1f", barber.rating),
+                                style = MaterialTheme.typography.bodySmall.copy(color = Color(0xFFB0B0B0))
                             )
                         }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = String.format(Locale.getDefault(), "%.1f", barber.rating),
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                color = Color(0xFFB0B0B0)
-                            )
-                        )
                     }
                 }
 
@@ -253,15 +261,19 @@ private fun BarberCard(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            Text(
-                text = barber.specialty,
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    color = Color(0xFFB0B0B0)
+            if (barber.specialty.isNotBlank()) {
+                Text(
+                    text = barber.specialty,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        color = Color(0xFFB0B0B0)
+                    )
                 )
-            )
-
+            }
             Spacer(modifier = Modifier.height(8.dp))
-
+            if (barber.city.isNotBlank()) {
+                Text(barber.city, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                Spacer(modifier = Modifier.height(8.dp))
+            }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
@@ -270,15 +282,8 @@ private fun BarberCard(
                     .padding(8.dp)
             ) {
                 Text(
-                    text = "📍",
+                    text = if (isSpanish) "Trabajando hoy" else "Working today",
                     style = MaterialTheme.typography.bodySmall
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "${barber.availableSlots.size} slots available",
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        color = Color(0xFFB0B0B0)
-                    )
                 )
             }
         }

@@ -2,7 +2,8 @@
 
 ## Project Overview
 
-NearBarbers is a Kotlin-based Android application built with Jetpack Compose that allows users to book barber appointments with integrated payment processing through Razorpay.
+NearBarbers is a Kotlin-based Android application built with Jetpack Compose.
+Clients can request barber appointments; in-app payment is not part of this flow.
 
 ## Architecture
 
@@ -17,7 +18,7 @@ The project follows **Clean Architecture + MVVM** with the following layers:
 ### Data Layer (Data Sources & Repositories)
 - **auth/**: Firebase authentication data source
 - **barber/**: Mock barber data source (can be replaced with Firestore)
-- **booking/**: Mock booking data source (can be replaced with Firestore)
+- **booking/**: Legacy mock booking data source (not used by appointment requests)
 - **payment/**: Mock payment data source (Razorpay integration)
 
 ### Presentation Layer (UI & ViewModels)
@@ -33,6 +34,95 @@ The project follows **Clean Architecture + MVVM** with the following layers:
 - **base/**: Base ViewModel with common state management
 
 ## Setup Instructions
+
+### Barber and teacher access
+
+Clients and barbers have separate accounts. A barber can additionally apply
+for teacher approval from the barber dashboard. Barber work does not require
+administrator verification. Teacher applications are reviewed by an
+administrator; Mexico applications require a teaching-license number, while
+US applications do not require a credential. Approved teachers can manage and
+publish Academy classes for their approved country.
+Published teacher classes link to the teacher's public barber profile when one
+exists. Teachers need a public barber profile for visitors to open that link.
+
+Deploy the updated Firestore rules and Cloud Functions together when releasing
+these changes.
+
+### Find working barbers
+
+Barbers without a public profile are prompted to create one before turning on
+their working status. Their public name, city and specialty can be edited on the
+dashboard for basic profiles. Find Barbers shows only profiles marked working,
+updates as status changes, and supports name, location and specialty searches.
+Working status does not indicate available booking slots. The working status
+remains on until the barber turns it off. Deploy the updated Firestore rules
+before using this feature with Firebase.
+
+### Editing a public barber profile
+
+Create a public profile from the barber dashboard first. The Edit Profile
+screen then saves the public name, bio, photos, portfolio, services and care
+options to the same profile shown by View Public and Find Barbers. Previously
+entered mock profile data is not retained after restarting the app. Public
+services are used for appointment requests, including their duration and price.
+Photo uploads require a configured Firebase Storage bucket and
+appropriate Storage rules. Deploy the updated Firestore rules before using
+the connected editor.
+
+### Barber appointment requests
+
+Barbers add services in Edit Profile and set repeating weekly hours and their
+IANA time zone from Appointment schedule on the dashboard. The selected days
+share the same hours; individual exceptions are not yet supported. Changing a
+schedule does not cancel existing appointments. Appointment
+starts are offered every 30 minutes for the next 30 calendar days. Service
+durations determine how long a request holds time. Working Today controls
+discovery and does not change the appointment schedule.
+
+Clients use Book appointment on a barber's profile to open a booking popup.
+Requests remain pending and hold their time until the barber approves or
+declines. Clients can see their
+appointments via History and cancel pending or approved requests at any time.
+Declining or cancelling releases the held time. No in-app payment or appointment
+reminders are included. The popup shows email and text reminder options as
+unavailable and does not collect contact information. Email and SMS providers
+must be chosen and configured before reminders can be implemented; the intended
+schedule is 24 hours and one hour before approved appointments. An older active
+appointment without a duration must be resolved before new requests can be
+accepted for that barber.
+
+Deploy `booking` and the updated `manageAppointmentStatus` Cloud Functions
+together before using this flow against Firebase. Cloud Functions deployment
+requires the Firebase Blaze plan. The functions have not been deployed merely
+by building the Android app; the app will show an error if they are unavailable.
+
+### Favorites and availability alerts
+
+Clients can save a barber from Find Barbers or a teacher from an Academy class
+profile. The Favorites menu lists each saved role separately and has an alert
+switch for each favorite. Alerts are enabled when a favorite is first saved.
+The app shows a short in-app note when the provider switches on their status,
+and can also send a phone notification if Android notification permission is
+granted. Notification delivery depends on connectivity and Firebase Cloud
+Messaging. Android 13 and later require notification permission.
+
+Teachers use their separate Teaching Today switch on the barber dashboard;
+turning it on requires teacher approval and a public profile. Both status
+switches remain on until switched off. Alerts are sent on an off-to-on
+transition, not repeatedly while a status stays on.
+
+Deploy the updated Firestore rules and the `favoritePresenceChanged` and
+`favoriteAlertCreated` Cloud Functions before testing this feature against
+Firebase. Cloud Functions deployment and FCM must be enabled for the project.
+Test phone notifications on a device with Google Play services.
+
+### Account settings
+
+Open Settings from the navigation menu to switch between English and Spanish.
+Email/password users can open the Change password dialog and enter their current
+password. Users of other sign-in providers manage their passwords with those
+providers.
 
 ### Prerequisites
 - Android Studio (latest version)
@@ -130,10 +220,9 @@ app/
    - Mock data for testing
 
 3. **Booking System**
-   - Date/time selection ready for implementation
-   - Service selection with pricing
-   - Barber selection
-   - Appointment booking
+   - Barber-defined weekly hours and service duration
+   - Client requests, barber approval, and client cancellation
+   - Server-validated availability with no in-app payment
 
 4. **Payment Integration**
    - Payment screen UI
@@ -147,9 +236,8 @@ app/
 
 ### 📋 To-Do Features
 
-1. **Date/Time Picker**
-   - Implement Material DatePicker for appointment dates
-   - Add time slot selection from barber's availability
+1. **Schedule exceptions**
+   - Add support for dates that differ from the regular weekly schedule
 
 2. **Razorpay Integration**
    - Uncomment Razorpay dependency in build.gradle
@@ -158,8 +246,7 @@ app/
 
 3. **Firestore Integration**
    - Replace mock data sources with Firestore queries
-   - Store bookings in Firestore
-   - Retrieve booking history
+   - Replace remaining mock data sources
 
 4. **User Profiles**
    - User profile screen
@@ -201,18 +288,14 @@ app/
 
 - `login` → Login screen
 - `barber_list` → Barber selection
-- `booking` → Appointment booking
+- `booking/{barberId}` → Appointment request
 - `payment` → Payment processing
 - `confirmation` → Booking confirmation
 
 ## Testing
 
-Mock data is available for all features:
-- Sample barbers with ratings and availability
-- Sample services with pricing
-- Mock payment processing
-
-Replace mock data sources with actual Firestore queries for production.
+Some legacy screens and payment data sources still use mock data. Appointment
+requests use Firestore through callable functions rather than those mocks.
 
 ## Razorpay Integration
 

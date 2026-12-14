@@ -25,7 +25,6 @@ import com.nearbarbers.app.presentation.messages.LocalMessageNavigation
 @Composable
 fun BarberDashboardScreen(
     viewModel: BarberDashboardViewModel = hiltViewModel(),
-    verification: BarberVerificationViewModel = hiltViewModel(),
     onNavigateToHome: () -> Unit,
     onNavigateBack: (() -> Unit)? = null,
     onNavigateToDashboard: () -> Unit,
@@ -35,52 +34,74 @@ fun BarberDashboardScreen(
     onNavigateToAcademy: () -> Unit,
     onNavigateToVerification: () -> Unit,
     onNavigateToAppointments: () -> Unit,
+    onNavigateToSchedule: () -> Unit,
     onViewPublicProfile: (Barber) -> Unit,
     onLogout: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
-    val verificationState by verification.uiState.collectAsState()
+    val errorMessage by viewModel.errorMessage.collectAsState()
     val isSpanish = LocalAppLanguage.current == AppLanguage.SPANISH
     val messages = LocalMessageNavigation.current
-    var showVerificationDialog by remember { mutableStateOf(false) }
-
-    if (showVerificationDialog) {
-        AlertDialog(
-            onDismissRequest = { showVerificationDialog = false },
-            title = { Text(if (verificationState.status == "APPROVED") {
-                if (isSpanish) "Disponibilidad no disponible" else "Availability unavailable"
-            } else if (isSpanish) "Verificación requerida" else "Verification required") },
-            text = {
-                Text(
-                    if (verificationState.status == "APPROVED") {
-                        if (isSpanish) "La publicación de disponibilidad aún no está disponible."
-                        else "Publishing availability is not available yet."
-                    } else if (isSpanish) "Debes verificarte antes de publicar disponibilidad o aceptar citas."
-                    else "You need to be verified before posting availability or accepting bookings."
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    showVerificationDialog = false
-                    if (verificationState.status != "APPROVED") onNavigateToVerification()
-                }) {
-                    Text(if (verificationState.status == "APPROVED") {
-                        if (isSpanish) "Cerrar" else "Close"
-                    } else if (isSpanish) "Verificar" else "Verify")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showVerificationDialog = false }) {
-                    Text(if (isSpanish) "Cerrar" else "Close")
-                }
-            }
-        )
-    }
+    var showPublicProfileSetup by remember { mutableStateOf(false) }
+    var showTeacherApproval by remember { mutableStateOf(false) }
 
     // ✅ Refresh data whenever the screen is shown
     LaunchedEffect(Unit) {
         viewModel.refresh()
+    }
+    LaunchedEffect(uiState.profileSaveVersion) {
+        if (uiState.profileSaveVersion > 0) showPublicProfileSetup = false
+    }
+    if (showTeacherApproval) {
+        AlertDialog(
+            onDismissRequest = { showTeacherApproval = false },
+            title = { Text(if (isSpanish) "Aprobación docente" else "Teacher approval") },
+            text = { Text(if (isSpanish) "Se necesita aprobación docente para activar el estado de enseñanza." else "Teacher approval is required to turn on teaching status.") },
+            confirmButton = {
+                TextButton(onClick = { showTeacherApproval = false; onNavigateToVerification() }) {
+                    Text(if (isSpanish) "Panel de docente" else "Teacher dashboard")
+                }
+            },
+            dismissButton = { TextButton(onClick = { showTeacherApproval = false }) { Text(if (isSpanish) "Cancelar" else "Cancel") } }
+        )
+    }
+
+    if (showPublicProfileSetup) {
+        var name by remember { mutableStateOf(uiState.currentBarber?.name ?: "") }
+        var city by remember { mutableStateOf(uiState.currentBarber?.city ?: "") }
+        var specialty by remember { mutableStateOf(uiState.currentBarber?.specialty ?: "") }
+        AlertDialog(
+            onDismissRequest = {
+                if (!isLoading) {
+                    showPublicProfileSetup = false
+                    viewModel.dismissError()
+                }
+            },
+            title = { Text(if (isSpanish) "Perfil público" else "Public profile") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        if (isSpanish) "Tu nombre, ciudad y especialidad serán visibles para los usuarios."
+                        else "Your name, city, and specialty will be visible to users."
+                    )
+                    OutlinedTextField(name, { name = it }, label = { Text(if (isSpanish) "Nombre público" else "Public name") }, singleLine = true, enabled = !isLoading)
+                    OutlinedTextField(city, { city = it }, label = { Text(if (isSpanish) "Ciudad (opcional)" else "City (optional)") }, singleLine = true, enabled = !isLoading)
+                    OutlinedTextField(specialty, { specialty = it }, label = { Text(if (isSpanish) "Especialidad (opcional)" else "Specialty (optional)") }, singleLine = true, enabled = !isLoading)
+                    errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !isLoading, onClick = { viewModel.savePublicProfile(name, city, specialty) }) {
+                    Text(if (isSpanish) "Guardar perfil" else "Save profile")
+                }
+            },
+            dismissButton = {
+                TextButton(enabled = !isLoading, onClick = { showPublicProfileSetup = false; viewModel.dismissError() }) {
+                    Text(if (isSpanish) "Cancelar" else "Cancel")
+                }
+            }
+        )
     }
 
     Scaffold(
@@ -130,23 +151,22 @@ fun BarberDashboardScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = if (uiState.isWorkingToday) "You're Working Today" else "You're Off Today",
+                                    text = if (uiState.isWorkingToday) {
+                                        if (isSpanish) "Trabajas hoy" else "You're Working Today"
+                                    } else {
+                                        if (isSpanish) "Hoy no trabajas" else "You're Off Today"
+                                    },
                                     style = MaterialTheme.typography.titleMedium.copy(
                                         fontWeight = FontWeight.Bold,
                                         color = Color.White
                                     )
                                 )
                                 Text(
-                                    text = if (uiState.isWorkingToday) 
-                                        "Clients can book slots. Your status will stay ON until you toggle it off." 
-                                        else if (verificationState.error != null) {
-                                            if (isSpanish) "No se pudo cargar el estado de verificación."
-                                            else "Verification status could not be loaded."
-                                        } else if (verificationState.status == "APPROVED") {
-                                            if (isSpanish) "La publicación de disponibilidad aún no está disponible."
-                                            else "Publishing availability is not available yet."
-                                        } else if (isSpanish) "La disponibilidad y las citas requieren verificación de un administrador."
-                                        else "Availability and bookings require administrator verification.",
+                                    text = if (uiState.isWorkingToday) {
+                                        if (isSpanish) "Apareces en Buscar barberos hasta que desactives el estado."
+                                        else "You're visible in Find Barbers until you switch off."
+                                    } else if (isSpanish) "Activa este estado para aparecer en Buscar barberos."
+                                    else "Switch on to appear in Find Barbers.",
                                     style = MaterialTheme.typography.bodySmall.copy(
                                         color = Color.White.copy(alpha = 0.7f)
                                     )
@@ -158,10 +178,12 @@ fun BarberDashboardScreen(
                                 Switch(
                                     checked = uiState.isWorkingToday,
                                     onCheckedChange = {
-                                        if (it) showVerificationDialog = true
-                                        else viewModel.toggleWorkingStatus(false)
+                                        if (it && !uiState.profileExists) {
+                                            viewModel.dismissError()
+                                            showPublicProfileSetup = true
+                                        } else viewModel.toggleWorkingStatus(it)
                                     },
-                                    enabled = !isLoading,
+                                    enabled = !isLoading && uiState.profileLoaded,
                                     colors = SwitchDefaults.colors(
                                         checkedThumbColor = Color.White,
                                         checkedTrackColor = Color(0xFF4CAF50),
@@ -182,8 +204,89 @@ fun BarberDashboardScreen(
                         }
                     }
 
+                    if (errorMessage != null && !showPublicProfileSetup) {
+                        Text(errorMessage ?: "", color = Color(0xFFFF8A80))
+                        if (!uiState.profileLoaded || !uiState.teacherStatusLoaded) {
+                            TextButton(onClick = viewModel::refresh) {
+                                Text(if (isSpanish) "Reintentar" else "Retry")
+                            }
+                        }
+                    }
+                    if (uiState.profileLoaded && uiState.basicProfile) {
+                        TextButton(onClick = { viewModel.dismissError(); showPublicProfileSetup = true }, enabled = !isLoading) {
+                            Text(if (isSpanish) "Editar perfil público" else "Edit public profile", color = Color(0xFF4CAF50))
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (uiState.isTeachingToday) Color(0xFF163E35) else Color(0xFF1E2A31)
+                        ),
+                        shape = MaterialTheme.shapes.large
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .padding(20.dp)
+                                .fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (uiState.isTeachingToday) {
+                                        if (isSpanish) "Enseñas hoy" else "You're Teaching Today"
+                                    } else {
+                                        if (isSpanish) "Hoy no enseñas" else "You're Not Teaching Today"
+                                    },
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White
+                                    )
+                                )
+                                Text(
+                                    text = if (isSpanish) "Este estado es independiente de tu estado de barbero."
+                                    else "This status is separate from your barber status.",
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        color = Color.White.copy(alpha = 0.7f)
+                                    )
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(16.dp))
+                            Switch(
+                                checked = uiState.isTeachingToday,
+                                onCheckedChange = {
+                                    if (it && !uiState.teacherApproved) showTeacherApproval = true
+                                    else if (it && !uiState.profileExists) showPublicProfileSetup = true
+                                    else viewModel.toggleTeachingStatus(it)
+                                },
+                                enabled = !isLoading && uiState.profileLoaded && uiState.teacherStatusLoaded,
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = Color(0xFF4CAF50),
+                                    uncheckedThumbColor = Color.Gray,
+                                    uncheckedTrackColor = Color(0xFF2A2A2A)
+                                )
+                            )
+                        }
+                    }
+
+                    if (uiState.teacherStatusFailed) {
+                        Text(
+                            if (isSpanish) "No se pudo cargar la verificación docente." else "Couldn't load teacher verification.",
+                            color = Color(0xFFFF8A80)
+                        )
+                        TextButton(onClick = viewModel::refresh) { Text(if (isSpanish) "Reintentar" else "Retry") }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
                     TextButton(onClick = onNavigateToVerification) {
-                        Text(if (isSpanish) "Ver requisitos de verificación" else "View verification requirements", color = Color(0xFF4CAF50))
+                        Text(
+                            if (isSpanish) "Abrir panel de docente" else "Open teacher dashboard",
+                            color = Color(0xFF4CAF50)
+                        )
                     }
 
                     Spacer(modifier = Modifier.height(32.dp))
@@ -260,6 +363,13 @@ fun BarberDashboardScreen(
                             color = Color(0xFFFF8A80)
                         )
                     }
+                    Spacer(modifier = Modifier.height(16.dp))
+                    DashboardActionCard(
+                        title = if (isSpanish) "Horario de citas" else "Appointment schedule",
+                        icon = Icons.Default.Schedule,
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = onNavigateToSchedule
+                    )
                     Spacer(modifier = Modifier.height(40.dp))
                 }
 

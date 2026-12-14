@@ -93,7 +93,7 @@ fun AdminScreen(
                     fontWeight = FontWeight.Bold
                 )
                 Button(onClick = onNavigateToVerificationReview) {
-                    Text(if (spanish) "Revisar barberos" else "Review barbers")
+                    Text(if (spanish) "Revisar docentes" else "Review teachers")
                 }
                 Text(
                     if (spanish) "Los productos son solo informativos; no se procesan compras."

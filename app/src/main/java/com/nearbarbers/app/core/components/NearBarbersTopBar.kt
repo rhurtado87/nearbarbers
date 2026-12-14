@@ -17,6 +17,9 @@ import com.nearbarbers.app.presentation.messages.LocalMessageNavigation
 import com.nearbarbers.app.core.localization.LocalAppLanguage
 import com.nearbarbers.app.domain.language.AppLanguage
 
+val LocalSettingsNavigation = staticCompositionLocalOf<(() -> Unit)?> { null }
+val LocalFavoritesNavigation = staticCompositionLocalOf<(() -> Unit)?> { null }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NearBarbersTopBar(
@@ -33,6 +36,8 @@ fun NearBarbersTopBar(
 ) {
     var showMenu by remember { mutableStateOf(false) }
     val messages = LocalMessageNavigation.current
+    val openSettings = LocalSettingsNavigation.current
+    val openFavorites = LocalFavoritesNavigation.current
     val spanish = LocalAppLanguage.current == AppLanguage.SPANISH
 
     TopAppBar(
@@ -141,6 +146,18 @@ fun NearBarbersTopBar(
                             showMenu = false
                             onNavigateToShop()
                         }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(if (spanish) "Favoritos" else "Favorites", color = Color.White) },
+                        leadingIcon = { Icon(Icons.Default.Favorite, contentDescription = null, tint = Color.White) },
+                        onClick = { showMenu = false; openFavorites?.invoke() },
+                        enabled = openFavorites != null
+                    )
+                    DropdownMenuItem(
+                        text = { Text(if (spanish) "Configuración" else "Settings", color = Color.White) },
+                        leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null, tint = Color.White) },
+                        onClick = { showMenu = false; openSettings?.invoke() },
+                        enabled = openSettings != null
                     )
                     HorizontalDivider(color = Color.Gray.copy(alpha = 0.3f))
                     DropdownMenuItem(

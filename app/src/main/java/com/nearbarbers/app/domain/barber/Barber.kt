@@ -37,5 +37,6 @@ data class Barber(
     val hasLiabilityInsurance: Boolean = false,
     val verificationDocuments: List<String> = emptyList(),
     val isWorkingToday: Boolean = false,
+    val isTeachingToday: Boolean = false,
     val careOptions: Set<BarberCareOption> = emptySet()
 ) : Parcelable

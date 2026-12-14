@@ -2,6 +2,7 @@ package com.nearbarbers.app.presentation.academy
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class AcademyItemTest {
@@ -33,6 +34,17 @@ class AcademyItemTest {
         val item = AcademyItem.fromData("course-1", itemData() + mapOf("actionUrl" to "", "imageUrl" to ""))
         assertEquals("", item.actionUrl)
         assertEquals("", item.imageUrl)
+    }
+
+    @Test
+    fun `teacher identity is optional but must identify one profile`() {
+        assertNull(AcademyItem.fromData("legacy", itemData()).teacherId)
+        assertEquals("teacher-1", AcademyItem.fromData("course", itemData() + ("teacherId" to "teacher-1")).teacherId)
+        listOf("", " ", "teacher/other", 123).forEach { invalid ->
+            assertThrows(IllegalArgumentException::class.java) {
+                AcademyItem.fromData("course", itemData() + ("teacherId" to invalid))
+            }
+        }
     }
 
     @Test

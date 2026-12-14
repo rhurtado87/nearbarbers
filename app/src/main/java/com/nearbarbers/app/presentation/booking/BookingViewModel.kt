@@ -1,113 +1,112 @@
 package com.nearbarbers.app.presentation.booking
 
-import androidx.lifecycle.viewModelScope
-import com.nearbarbers.app.core.base.BaseViewModel
-import com.nearbarbers.app.domain.booking.Booking
-import com.nearbarbers.app.domain.booking.CreateBookingUseCase
+import android.util.Log
+import androidx.lifecycle.ViewModel
+import com.google.firebase.functions.FirebaseFunctions
 import com.nearbarbers.app.domain.booking.Service
-import com.nearbarbers.app.domain.booking.GetAvailableServicesUseCase
-import com.nearbarbers.app.domain.barber.Barber
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 import java.time.LocalDate
-import java.time.LocalTime
+import java.time.ZoneId
 
-data class BookingUiState(
-    val selectedBarber: Barber? = null,
-    val selectedService: Service? = null,
-    val selectedDate: LocalDate? = null,
-    val selectedTime: LocalTime? = null,
-    val tipPercentage: Float = 0.10f,
+data class BookingState(
+    val loading: Boolean = false,
+    val error: String? = null,
+    val name: String = "",
+    val zone: String? = null,
     val services: List<Service> = emptyList(),
-    val isBookingCreated: Boolean = false,
-    val bookingId: String? = null
+    val selectedService: Int? = null,
+    val date: LocalDate? = null,
+    val slots: List<Long> = emptyList(),
+    val selectedSlot: Long? = null,
+    val requested: Boolean = false
 )
 
 @HiltViewModel
-class BookingViewModel @Inject constructor(
-    private val createBookingUseCase: CreateBookingUseCase,
-    private val getAvailableServicesUseCase: GetAvailableServicesUseCase
-) : BaseViewModel() {
+class BookingViewModel @Inject constructor() : ViewModel() {
+    private val mutableState = MutableStateFlow(BookingState())
+    val state: StateFlow<BookingState> = mutableState
+    private val callable = FirebaseFunctions.getInstance().getHttpsCallable("booking")
+    private var barberId = ""
+    private var version = 0
 
-    private val _uiState = MutableStateFlow(BookingUiState())
-    val uiState: StateFlow<BookingUiState> = _uiState
-
-    init {
-        loadServices()
-    }
-
-    private fun loadServices() {
-        viewModelScope.launch {
-            setLoading(true)
-            val result = getAvailableServicesUseCase()
-            result
-                .onSuccess { services ->
-                    setLoading(false)
-                    _uiState.update { it.copy(services = services) }
+    fun load(id: String) {
+        barberId = id
+        val current = ++version
+        mutableState.value = BookingState(loading = true)
+        callable.call(mapOf("operation" to "getOptions", "barberId" to id))
+            .addOnSuccessListener { result ->
+                if (current != version) return@addOnSuccessListener
+                try {
+                    val data = requireNotNull(result.data as? Map<*, *>)
+                    val schedule = data["schedule"] as? Map<*, *>
+                    val zone = schedule?.get("timeZone") as? String
+                    if (zone != null) ZoneId.of(zone)
+                    val services = requireNotNull(data["services"] as? List<*>).map { entry ->
+                        val service = requireNotNull(entry as? Map<*, *>)
+                        Service(
+                            name = requireNotNull(service["name"] as? String),
+                            price = requireNotNull(service["price"] as? Number).toDouble(),
+                            durationMinutes = requireNotNull(service["durationMinutes"] as? Number).toInt()
+                        )
+                    }
+                    mutableState.update { it.copy(loading = false, name = requireNotNull(data["name"] as? String), zone = zone, services = services) }
+                } catch (error: IllegalArgumentException) {
+                    Log.e("Booking", "Invalid booking options", error)
+                    mutableState.update { it.copy(loading = false, error = "Invalid booking information.") }
+                } catch (error: java.time.DateTimeException) {
+                    Log.e("Booking", "Invalid booking time zone", error)
+                    mutableState.update { it.copy(loading = false, error = "Invalid booking time zone.") }
                 }
-                .onFailure { error ->
-                    setLoading(false)
-                    setError(error.message ?: "Failed to load services")
+            }
+            .addOnFailureListener { if (current == version) fail(it) }
+    }
+
+    fun selectService(index: Int) {
+        mutableState.update { it.copy(selectedService = index, date = null, slots = emptyList(), selectedSlot = null, error = null) }
+        version++
+    }
+
+    fun selectDate(date: LocalDate) {
+        val duration = mutableState.value.selectedService?.let { mutableState.value.services.getOrNull(it)?.durationMinutes } ?: return
+        val current = ++version
+        mutableState.update { it.copy(date = date, slots = emptyList(), selectedSlot = null, loading = true, error = null) }
+        callable.call(mapOf("operation" to "getSlots", "barberId" to barberId, "date" to date.toString(), "durationMinutes" to duration))
+            .addOnSuccessListener { result ->
+                if (current != version) return@addOnSuccessListener
+                try {
+                    val data = requireNotNull(result.data as? Map<*, *>)
+                    val slots = requireNotNull(data["slots"] as? List<*>).map { requireNotNull(it as? Number).toLong() }
+                    mutableState.update { it.copy(loading = false, slots = slots) }
+                } catch (error: IllegalArgumentException) {
+                    Log.e("Booking", "Invalid available times", error)
+                    mutableState.update { it.copy(loading = false, error = "Invalid available times.") }
                 }
-        }
+            }
+            .addOnFailureListener { if (current == version) fail(it) }
     }
 
-    fun selectBarber(barber: Barber) {
-        _uiState.update { it.copy(selectedBarber = barber) }
+    fun selectSlot(slot: Long) { mutableState.update { it.copy(selectedSlot = slot) } }
+
+    fun request() {
+        val currentState = mutableState.value
+        val index = currentState.selectedService ?: return
+        val service = currentState.services.getOrNull(index) ?: return
+        val slot = currentState.selectedSlot ?: return
+        if (currentState.loading) return
+        mutableState.update { it.copy(loading = true, error = null) }
+        callable.call(mapOf(
+            "operation" to "request", "barberId" to barberId, "serviceIndex" to index,
+            "startsAt" to slot, "service" to mapOf("name" to service.name, "price" to service.price, "durationMinutes" to service.durationMinutes)
+        )).addOnSuccessListener { mutableState.update { it.copy(loading = false, requested = true) } }
+            .addOnFailureListener { fail(it) }
     }
 
-    fun selectService(service: Service) {
-        _uiState.update { it.copy(selectedService = service) }
-    }
-
-    fun selectDateTime(date: LocalDate, time: LocalTime) {
-        _uiState.update { it.copy(selectedDate = date, selectedTime = time) }
-    }
-
-    fun updateTipPercentage(percentage: Float) {
-        _uiState.update { it.copy(tipPercentage = percentage) }
-    }
-
-    fun createBooking() {
-        val state = _uiState.value
-        
-        if (state.selectedBarber == null || state.selectedService == null || 
-            state.selectedDate == null || state.selectedTime == null) {
-            setError("Please complete all required fields")
-            return
-        }
-
-        viewModelScope.launch {
-            setLoading(true)
-            clearError()
-
-            val tipAmount = state.selectedService.price * state.tipPercentage
-            val totalAmount = state.selectedService.price + tipAmount
-
-            val booking = Booking(
-                barberId = state.selectedBarber.id,
-                date = state.selectedDate,
-                time = state.selectedTime,
-                service = state.selectedService.name,
-                price = state.selectedService.price,
-                tipAmount = tipAmount,
-                totalAmount = totalAmount
-            )
-
-            val result = createBookingUseCase(booking)
-            result
-                .onSuccess { bookingId ->
-                    setLoading(false)
-                    _uiState.update { it.copy(isBookingCreated = true, bookingId = bookingId) }
-                }
-                .onFailure { error ->
-                    setLoading(false)
-                    setError(error.message ?: "Failed to create booking")
-                }
-        }
+    private fun fail(error: Exception) {
+        Log.e("Booking", "Booking operation failed", error)
+        mutableState.update { it.copy(loading = false, error = error.localizedMessage ?: "Booking failed. Please try again.") }
     }
 }

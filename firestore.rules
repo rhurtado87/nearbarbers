@@ -7,11 +7,6 @@ service cloud.firestore {
         && request.auth.token.email.lower() == 'zero3095@hotmail.com';
     }
 
-    function barberVerified(barberId) {
-      return exists(/databases/$(database)/documents/barberVerifications/$(barberId))
-        && get(/databases/$(database)/documents/barberVerifications/$(barberId)).data.status == 'APPROVED';
-    }
-
     match /users/{userId} {
       allow read: if request.auth != null && request.auth.uid == userId;
       allow create: if request.auth != null
@@ -74,6 +69,24 @@ service cloud.firestore {
           && get(/databases/$(database)/documents/academyContent/$(itemId)).data.published == true;
         allow delete: if request.auth != null && request.auth.uid == userId;
       }
+
+      match /notificationDevices/{deviceId} {
+        allow read: if request.auth != null && request.auth.uid == userId;
+        allow create, update: if request.auth != null && request.auth.uid == userId
+          && get(/databases/$(database)/documents/users/$(userId)).data.role == 'CLIENT'
+          && deviceId.matches('^[a-f0-9]{64}$')
+          && request.resource.data.keys().hasOnly(['token'])
+          && request.resource.data.keys().hasAll(['token'])
+          && request.resource.data.token is string
+          && request.resource.data.token.size() > 0
+          && request.resource.data.token.size() <= 4096;
+        allow delete: if request.auth != null && request.auth.uid == userId;
+      }
+
+      match /favoriteAlerts/{alertId} {
+        allow read: if request.auth != null && request.auth.uid == userId;
+        allow write: if false;
+      }
     }
 
     match /publicIds/{publicId} {
@@ -87,7 +100,82 @@ service cloud.firestore {
     }
 
     match /barbers/{barberId} {
+      function validPublicBasics(data) {
+        return data.name is string
+          && data.name.size() > 0
+          && data.name.size() <= 80
+          && data.name.matches('.*\\S.*')
+          && data.shopCity is string
+          && data.shopCity.size() <= 80
+          && data.specialties is list
+          && data.specialties.size() <= 1
+          && (data.specialties.size() == 0
+            || (data.specialties[0] is string
+              && data.specialties[0].size() <= 80
+              && data.specialties[0].matches('.*\\S.*')));
+      }
+      function validProfileUrl(url) {
+        return url == null || (url is string && url.size() <= 2048 && url.matches('^https://.*'));
+      }
+      function validProfileImageAt(images, i) {
+        return images.size() <= i || (images[i] is string && validProfileUrl(images[i]));
+      }
+      function validProfileImages(images) {
+        return images is list && images.size() <= 12
+          && validProfileImageAt(images, 0) && validProfileImageAt(images, 1)
+          && validProfileImageAt(images, 2) && validProfileImageAt(images, 3)
+          && validProfileImageAt(images, 4) && validProfileImageAt(images, 5)
+          && validProfileImageAt(images, 6) && validProfileImageAt(images, 7)
+          && validProfileImageAt(images, 8) && validProfileImageAt(images, 9)
+          && validProfileImageAt(images, 10) && validProfileImageAt(images, 11);
+      }
+      function validProfileChanges(data, changed) {
+        return (!changed.hasAny(['name']) || (data.name is string && data.name.size() <= 80 && data.name.matches('.*\\S.*')))
+          && (!changed.hasAny(['bio']) || (data.bio is string && data.bio.size() <= 2000))
+          && (!changed.hasAny(['profileImageUrl']) || validProfileUrl(data.profileImageUrl))
+          && (!changed.hasAny(['coverImageUrl']) || validProfileUrl(data.coverImageUrl))
+          && (!changed.hasAny(['portfolioImageUrls']) || validProfileImages(data.portfolioImageUrls))
+          && (!changed.hasAny(['isAtShop']) || data.isAtShop is bool)
+          && (!changed.hasAny(['acceptsWalkIns']) || data.acceptsWalkIns is bool)
+          && (!changed.hasAny(['inclusiveCareOptions']) || (
+            data.inclusiveCareOptions is list && data.inclusiveCareOptions.size() <= 4
+            && data.inclusiveCareOptions.hasOnly(['LIMITED_MOBILITY', 'RECOVERY', 'CHILDREN', 'DISABILITY'])
+          ))
+          && (!changed.hasAny(['publicServices']) || (data.publicServices is list && data.publicServices.size() <= 20));
+      }
       allow read: if request.auth != null;
+      allow create: if request.auth != null
+        && request.auth.uid == barberId
+        && get(/databases/$(database)/documents/users/$(barberId)).data.role == 'BARBER'
+        && request.resource.data.keys().hasOnly(['name', 'shopCity', 'specialties', 'isWorkingToday'])
+        && request.resource.data.keys().hasAll(['name', 'shopCity', 'specialties', 'isWorkingToday'])
+        && validPublicBasics(request.resource.data)
+        && request.resource.data.isWorkingToday == false;
+      allow update: if request.auth != null
+        && request.auth.uid == barberId
+        && get(/databases/$(database)/documents/users/$(barberId)).data.role == 'BARBER'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'shopCity', 'specialties'])
+        && validPublicBasics(request.resource.data);
+      allow update: if request.auth != null
+        && request.auth.uid == barberId
+        && get(/databases/$(database)/documents/users/$(barberId)).data.role == 'BARBER'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name', 'bio', 'profileImageUrl', 'coverImageUrl', 'portfolioImageUrls',
+          'isAtShop', 'acceptsWalkIns', 'inclusiveCareOptions', 'publicServices'
+        ])
+        && validProfileChanges(request.resource.data, request.resource.data.diff(resource.data).affectedKeys());
+      allow update: if request.auth != null
+        && request.auth.uid == barberId
+        && get(/databases/$(database)/documents/users/$(barberId)).data.role == 'BARBER'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isWorkingToday'])
+        && request.resource.data.isWorkingToday is bool;
+      allow update: if request.auth != null
+        && request.auth.uid == barberId
+        && get(/databases/$(database)/documents/users/$(barberId)).data.role == 'BARBER'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isTeachingToday'])
+        && request.resource.data.isTeachingToday is bool
+        && (!request.resource.data.isTeachingToday
+          || get(/databases/$(database)/documents/teacherVerifications/$(barberId)).data.status == 'APPROVED');
       allow create: if request.auth != null
         && request.auth.uid == barberId
         && exists(/databases/$(database)/documents/users/$(barberId))
@@ -203,8 +291,7 @@ service cloud.firestore {
         && (
           !request.resource.data.isAvailable
           || (
-            barberVerified(barberId)
-            && get(/databases/$(database)/documents/users/$(barberId)).data.role == 'BARBER'
+            get(/databases/$(database)/documents/users/$(barberId)).data.role == 'BARBER'
             &&
             request.resource.data.availableSlots.size() > 0
             && request.resource.data.availableDates.size() > 0
@@ -355,8 +442,7 @@ service cloud.firestore {
         && (
           !request.resource.data.isAvailable
           || (
-            barberVerified(barberId)
-            && get(/databases/$(database)/documents/users/$(barberId)).data.role == 'BARBER'
+            get(/databases/$(database)/documents/users/$(barberId)).data.role == 'BARBER'
             &&
             request.resource.data.availableSlots.size() > 0
             && request.resource.data.availableDates.size() > 0
@@ -364,6 +450,32 @@ service cloud.firestore {
             && request.resource.data.services.size() > 0
           )
         );
+    }
+
+    match /favorites/{favoriteId} {
+      function isClientOwner(data) {
+        return request.auth != null
+          && data.clientId == request.auth.uid
+          && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'CLIENT';
+      }
+      allow read: if isClientOwner(resource.data);
+      allow create: if isClientOwner(request.resource.data)
+        && request.resource.data.keys().hasOnly(['clientId', 'providerId', 'kind', 'alertsEnabled'])
+        && request.resource.data.keys().hasAll(['clientId', 'providerId', 'kind', 'alertsEnabled'])
+        && request.resource.data.providerId is string
+        && request.resource.data.providerId.size() > 0
+        && request.resource.data.providerId.size() <= 128
+        && request.resource.data.providerId.matches('^[^/]+$')
+        && request.resource.data.kind in ['BARBER', 'TEACHER']
+        && favoriteId == request.auth.uid + '_' + request.resource.data.kind + '_' + request.resource.data.providerId
+        && request.resource.data.alertsEnabled is bool
+        && exists(/databases/$(database)/documents/barbers/$(request.resource.data.providerId))
+        && (request.resource.data.kind == 'BARBER'
+          || get(/databases/$(database)/documents/teacherVerifications/$(request.resource.data.providerId)).data.status == 'APPROVED');
+      allow update: if isClientOwner(resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['alertsEnabled'])
+        && request.resource.data.alertsEnabled is bool;
+      allow delete: if isClientOwner(resource.data);
     }
 
     match /client/{clientId} {
@@ -396,6 +508,33 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    match /teacherVerifications/{teacherId} {
+      function validApplication(data) {
+        return data.keys().hasOnly(['countryCode', 'licenseNumber', 'status', 'submissionId'])
+          && data.keys().hasAll(['countryCode', 'licenseNumber', 'status', 'submissionId'])
+          && data.countryCode in ['US', 'MX']
+          && data.submissionId is string
+          && data.submissionId.size() >= 1 && data.submissionId.size() <= 100
+          && data.licenseNumber is string
+          && data.licenseNumber.size() <= 100
+          && (data.countryCode == 'US' ? data.licenseNumber == '' : data.licenseNumber.matches('.*\\S.*'))
+          && data.status == 'PENDING';
+      }
+      allow read: if request.auth != null && (request.auth.uid == teacherId || isAdmin());
+      allow create: if request.auth != null && request.auth.uid == teacherId
+        && get(/databases/$(database)/documents/users/$(teacherId)).data.role == 'BARBER'
+        && validApplication(request.resource.data);
+      allow update: if request.auth != null && (
+        (request.auth.uid == teacherId && resource.data.status == 'REJECTED'
+          && get(/databases/$(database)/documents/users/$(teacherId)).data.role == 'BARBER'
+          && validApplication(request.resource.data))
+        || (isAdmin() && resource.data.status == 'PENDING'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+          && request.resource.data.status in ['APPROVED', 'REJECTED'])
+      );
+      allow delete: if false;
+    }
+
     match /appointmentAudit/{auditId} {
       allow read: if isAdmin();
       allow write: if false;
@@ -425,6 +564,11 @@ service cloud.firestore {
     }
 
     match /academyContent/{itemId} {
+      function validTeacherLink(data) {
+        return data.imageUrl == ''
+          && data.title.matches('.*\\S.*')
+          && (data.actionUrl == '' || data.actionUrl.matches('^https://([A-Za-z0-9]+(-?[A-Za-z0-9]+)*\\.)*[A-Za-z]+(-?[A-Za-z0-9]+)*(:[0-9]+)?(/[A-Za-z0-9._~/-]*)?(\\?[A-Za-z0-9._~=&+-]*)?(#[A-Za-z0-9._~-]*)?$'));
+      }
       function validContent(data) {
         return data.keys().hasOnly([
             'type',
@@ -439,7 +583,9 @@ service cloud.firestore {
             'published',
             'order',
             'createdAtMillis',
-            'updatedAtMillis'
+            'updatedAtMillis',
+            'teacherId',
+            'teacherCountry'
           ])
           && data.keys().hasAll([
             'type',
@@ -485,7 +631,8 @@ service cloud.firestore {
       }
 
       allow read: if request.auth != null
-        && (resource.data.published == true || isAdmin());
+        && (resource.data.published == true || isAdmin()
+          || ('teacherId' in resource.data && resource.data.teacherId == request.auth.uid));
       allow create: if isAdmin()
         && request.resource.data.type != 'EVENT'
         && validContent(request.resource.data);
@@ -494,6 +641,24 @@ service cloud.firestore {
         && request.resource.data.type != 'EVENT'
         && validContent(request.resource.data);
       allow delete: if isAdmin() && resource.data.type != 'EVENT';
+      allow create: if request.auth != null
+        && request.resource.data.teacherId == request.auth.uid
+        && request.resource.data.type == 'COURSE'
+        && validTeacherLink(request.resource.data)
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'BARBER'
+        && get(/databases/$(database)/documents/teacherVerifications/$(request.auth.uid)).data.status == 'APPROVED'
+        && request.resource.data.teacherCountry == get(/databases/$(database)/documents/teacherVerifications/$(request.auth.uid)).data.countryCode
+        && validContent(request.resource.data);
+      allow update: if request.auth != null
+        && resource.data.teacherId == request.auth.uid
+        && request.resource.data.teacherId == request.auth.uid
+        && request.resource.data.type == 'COURSE'
+        && validTeacherLink(request.resource.data)
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'BARBER'
+        && get(/databases/$(database)/documents/teacherVerifications/$(request.auth.uid)).data.status == 'APPROVED'
+        && request.resource.data.teacherCountry == get(/databases/$(database)/documents/teacherVerifications/$(request.auth.uid)).data.countryCode
+        && validContent(request.resource.data);
+      allow delete: if request.auth != null && resource.data.teacherId == request.auth.uid;
     }
 
     match /shopProducts/{productId} {

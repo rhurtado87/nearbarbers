@@ -10,7 +10,7 @@ const { manageBarberVerification, manageAppointmentStatus } = require("../lib/ba
 const context = uid => ({ auth: { uid, token: {} } });
 const administrator = { auth: { uid: "adminReview", token: { email: "zero3095@hotmail.com", email_verified: true } } };
 
-test("verification protects appointment decisions and availability", async () => {
+test("barbers can accept appointments and publish availability without barber verification", async () => {
   const db = admin.firestore();
   const env = await initializeTestEnvironment({ projectId: "demo-nearbarbers" });
   after(async () => env.cleanup());
@@ -20,9 +20,12 @@ test("verification protects appointment decisions and availability", async () =>
     name: "Barber", isAvailable: false, availableSlots: ["10:00"], availableDates: ["2027-01-01"],
     availableWeekdays: [1], workStartTime: "09:00", workEndTime: "17:00",
     acceptsWalkIns: false, services: ["Cut"], specialties: [], portfolioImageUrls: [], portfolioImages: [],
+    countryCode: "US",
   };
   await Promise.all([
     db.doc(`users/${barber}`).set({ role: "BARBER" }),
+    db.doc("users/unverifiedMexicoBarber").set({ role: "BARBER" }),
+    db.doc("barbers/unverifiedMexicoBarber").set({ ...profile, countryCode: "MX" }),
     db.doc(`users/${client}`).set({ role: "CLIENT" }),
     db.doc(`barbers/${barber}`).set(profile),
     db.doc("appointments/requestTest").set({
@@ -37,9 +40,13 @@ test("verification protects appointment decisions and availability", async () =>
   const barberDb = env.authenticatedContext(barber).firestore();
   const otherDb = env.authenticatedContext("stranger").firestore();
   const adminDb = env.authenticatedContext("adminReview", { email: "zero3095@hotmail.com", email_verified: true }).firestore();
-  await assertFails(updateDoc(doc(barberDb, `barbers/${barber}`), { isAvailable: true }));
-  await assert.rejects(manageAppointmentStatus({ id: "requestTest", decision: "APPROVED" }, context(barber)),
+  await assertSucceeds(updateDoc(doc(barberDb, `barbers/${barber}`), { isAvailable: true }));
+  const mexicoDb = env.authenticatedContext("unverifiedMexicoBarber").firestore();
+  await assertSucceeds(updateDoc(doc(mexicoDb, "barbers/unverifiedMexicoBarber"), { isAvailable: true }));
+  await assert.rejects(manageAppointmentStatus({ id: "requestTest", decision: "APPROVED" }, context("stranger")),
     error => error.code === "permission-denied");
+  await manageAppointmentStatus({ id: "requestTest", decision: "APPROVED" }, context(barber));
+  assert.equal((await db.doc("appointments/requestTest").get()).get("status"), "APPROVED");
   await manageAppointmentStatus({ id: "declineTest", decision: "DECLINED" }, context(barber));
   assert.equal((await db.doc("appointments/declineTest").get()).get("status"), "DECLINED");
   await assertFails(updateDoc(doc(barberDb, "appointments/requestTest"), { status: "APPROVED" }));
@@ -58,25 +65,21 @@ test("verification protects appointment decisions and availability", async () =>
   await assert.rejects(manageBarberVerification(review, context(barber)), error => error.code === "permission-denied");
   await manageBarberVerification(review, administrator);
   await assertSucceeds(updateDoc(doc(barberDb, `barbers/${barber}`), { isAvailable: true }));
-  await assert.rejects(manageAppointmentStatus({ id: "requestTest", decision: "APPROVED" }, context("stranger")),
-    error => error.code === "permission-denied");
-  await manageAppointmentStatus({ id: "requestTest", decision: "APPROVED" }, context(barber));
-  assert.equal((await db.doc("appointments/requestTest").get()).get("status"), "APPROVED");
   await assert.rejects(manageAppointmentStatus({ id: "requestTest", decision: "DECLINED" }, context(barber)),
     error => error.code === "failed-precondition");
 
   await manageBarberVerification({ operation: "submit", licenseNumber: "NEW-LIC",
     credentialType: "NY_BARBER_LICENSE", hasInsurance: true }, context(barber));
-  assert.equal((await db.doc(`barbers/${barber}`).get()).get("isAvailable"), false);
+  assert.equal((await db.doc(`barbers/${barber}`).get()).get("isAvailable"), true);
   await assert.rejects(manageBarberVerification(review, administrator), error => error.code === "failed-precondition");
-  await assertFails(updateDoc(doc(barberDb, `barbers/${barber}`), { isAvailable: true }));
+  await assertSucceeds(updateDoc(doc(barberDb, `barbers/${barber}`), { isAvailable: true }));
   const secondId = (await db.doc(`barberVerifications/${barber}`).get()).get("submissionId");
   await manageBarberVerification({ ...review, submissionId: secondId }, administrator);
   await assertSucceeds(updateDoc(doc(barberDb, `barbers/${barber}`), { isAvailable: true }));
   await manageBarberVerification({ ...review, submissionId: secondId, decision: "REVOKED" }, administrator);
-  assert.equal((await db.doc(`barbers/${barber}`).get()).get("isAvailable"), false);
+  assert.equal((await db.doc(`barbers/${barber}`).get()).get("isAvailable"), true);
   assert.equal((await db.doc("appointments/requestTest").get()).get("status"), "APPROVED");
-  await assertFails(updateDoc(doc(barberDb, `barbers/${barber}`), { isAvailable: true }));
+  await assertSucceeds(updateDoc(doc(barberDb, `barbers/${barber}`), { isAvailable: true }));
   assert.equal((await db.collection("barberVerificationAudit").where("barberId", "==", barber).get()).size, 5);
   assert.equal((await db.collection("appointmentAudit").where("appointmentId", "==", "requestTest").get()).size, 1);
 });

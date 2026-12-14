@@ -84,6 +84,7 @@ fun ProfileScreen(
 
     LaunchedEffect(uiState.saveSuccess) {
         if (uiState.saveSuccess) {
+            showEditProfileSheet = false
             snackbarHostState.showSnackbar("Profile updated successfully")
             viewModel.resetSaveSuccess()
         }
@@ -112,6 +113,31 @@ fun ProfileScreen(
             color = Color(0xFF121212)
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
+                if (!uiState.profileReady) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(24.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        if (isLoading) {
+                            CircularProgressIndicator()
+                        } else {
+                            Text(
+                                if (uiState.publicProfileMissing) {
+                                    if (uiState.currentLanguage == AppLanguage.SPANISH) "Crea tu perfil público desde el panel antes de editarlo."
+                                    else "Create your public profile from the dashboard before editing it."
+                                } else errorMessage ?: "Could not load your profile.",
+                                color = Color.White
+                            )
+                            Button(onClick = if (uiState.publicProfileMissing) onNavigateToDashboard else viewModel::loadProfileData) {
+                                Text(
+                                    if (uiState.publicProfileMissing) {
+                                        if (uiState.currentLanguage == AppLanguage.SPANISH) "Abrir panel" else "Open dashboard"
+                                    } else if (uiState.currentLanguage == AppLanguage.SPANISH) "Reintentar" else "Retry"
+                                )
+                            }
+                        }
+                    }
+                } else {
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -239,6 +265,13 @@ fun ProfileScreen(
                             Text(
                                 text = currentBarber?.specialty ?: "Professional Barber",
                                 style = MaterialTheme.typography.bodyMedium.copy(color = Color.Gray)
+                            )
+                            Text(
+                                text = if (uiState.currentLanguage == AppLanguage.SPANISH)
+                                    "Los cambios guardados aparecen en tu perfil público."
+                                else "Saved changes appear on your public profile.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.LightGray
                             )
                         }
                         
@@ -408,7 +441,7 @@ fun ProfileScreen(
                                     
                                     Spacer(modifier = Modifier.height(12.dp))
                                     
-                                    val galleryUrls = currentBarber?.galleryUrls ?: emptyList()
+                                    val galleryUrls = uiState.editedGalleryUrls
                                     if (galleryUrls.isNotEmpty()) {
                                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             items(galleryUrls) { url ->
@@ -440,13 +473,14 @@ fun ProfileScreen(
                             modifier = Modifier.fillMaxWidth().height(56.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4CAF50)),
                             shape = MaterialTheme.shapes.medium,
-                            enabled = !uiState.isSaving
+                            enabled = !uiState.isSaving && !uiState.isUploading && uiState.profileReady
                         ) {
                             if (uiState.isSaving) {
                                 CircularProgressIndicator(color = Color.White, modifier = Modifier.size(24.dp))
                             } else {
                                 Text("Save All Changes", fontWeight = FontWeight.Bold)
                             }
+                        }
                         }
 
                         Spacer(modifier = Modifier.height(16.dp))
@@ -500,10 +534,9 @@ fun ProfileScreen(
                 email = currentBarber?.email ?: "",
                 onNameChange = viewModel::onNameChange,
                 onBioChange = viewModel::onBioChange,
-                onSave = {
-                    viewModel.saveChanges()
-                    showEditProfileSheet = false
-                },
+                onSave = viewModel::saveChanges,
+                isSaving = uiState.isSaving,
+                errorMessage = errorMessage,
                 onCancel = { showEditProfileSheet = false }
             )
         }
@@ -599,6 +632,8 @@ fun EditProfileContent(
     onNameChange: (String) -> Unit,
     onBioChange: (String) -> Unit,
     onSave: () -> Unit,
+    isSaving: Boolean,
+    errorMessage: String?,
     onCancel: () -> Unit
 ) {
     Column(
@@ -639,8 +674,10 @@ fun EditProfileContent(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        Button(onClick = onSave, modifier = Modifier.fillMaxWidth().height(56.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4CAF50))) {
-            Text("Update Information", fontWeight = FontWeight.Bold)
+        if (errorMessage != null) Text(errorMessage, color = MaterialTheme.colorScheme.error)
+        Button(onClick = onSave, enabled = !isSaving, modifier = Modifier.fillMaxWidth().height(56.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4CAF50))) {
+            if (isSaving) CircularProgressIndicator(modifier = Modifier.size(24.dp), color = Color.White)
+            else Text("Update Information", fontWeight = FontWeight.Bold)
         }
         
         TextButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
@@ -705,6 +742,7 @@ fun AddServiceDialog(
     var price by remember { mutableStateOf(initialService?.price?.toString() ?: "") }
     var duration by remember { mutableIntStateOf(initialService?.durationMinutes ?: 30) }
     var expanded by remember { mutableStateOf(false) }
+    val parsedPrice = price.toDoubleOrNull()
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -729,7 +767,13 @@ fun AddServiceDialog(
             }
         },
         confirmButton = {
-            Button(onClick = { if (name.isNotBlank() && price.isNotBlank()) { onConfirm(Service(name = name, price = price.toDoubleOrNull() ?: 0.0, durationMinutes = duration, imageUrl = initialService?.imageUrl)) } }, modifier = Modifier.fillMaxWidth().height(50.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4CAF50)), shape = RoundedCornerShape(12.dp)) {
+            Button(
+                onClick = { if (parsedPrice != null) onConfirm(Service(name = name.trim(), price = parsedPrice, durationMinutes = duration, imageUrl = initialService?.imageUrl)) },
+                enabled = name.isNotBlank() && name.trim().length <= 80 && parsedPrice != null && parsedPrice.isFinite() && parsedPrice in 0.0..100000.0,
+                modifier = Modifier.fillMaxWidth().height(50.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4CAF50)),
+                shape = RoundedCornerShape(12.dp)
+            ) {
                 Text(if (isEditing) "Save Service" else "Add Service", fontWeight = FontWeight.Bold)
             }
         },

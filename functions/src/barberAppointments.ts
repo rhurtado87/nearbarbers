@@ -1,5 +1,6 @@
 import * as admin from "firebase-admin";
 import * as functions from "firebase-functions";
+import { reservationsFrom } from "./booking";
 
 function requestObject(input: unknown): Record<string, unknown> {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
@@ -45,13 +46,10 @@ export async function manageBarberVerification(input: unknown, context: function
       throw new functions.https.HttpsError("invalid-argument", "Select a supported credential.");
     }
     const verification = db.collection("barberVerifications").doc(uid);
-    const barber = db.collection("barbers").doc(uid);
     const audit = db.collection("barberVerificationAudit").doc();
     const submissionId = db.collection("barberVerifications").doc().id;
     await db.runTransaction(async tx => {
-      const [user, profile] = await Promise.all([
-        tx.get(db.collection("users").doc(uid)), tx.get(barber),
-      ]);
+      const user = await tx.get(db.collection("users").doc(uid));
       if (user.get("role") !== "BARBER") {
         throw new functions.https.HttpsError("permission-denied", "A barber account is required.");
       }
@@ -62,7 +60,6 @@ export async function manageBarberVerification(input: unknown, context: function
         status: "PENDING", submissionId,
         submittedAt: admin.firestore.FieldValue.serverTimestamp(),
       });
-      if (profile.exists) tx.update(barber, { isAvailable: false });
       tx.create(audit, {
         actorUid: uid, barberId: uid, operation: "SUBMIT", submissionId,
         timestamp: admin.firestore.FieldValue.serverTimestamp(),
@@ -80,11 +77,10 @@ export async function manageBarberVerification(input: unknown, context: function
     throw new functions.https.HttpsError("invalid-argument", "Invalid decision.");
   }
   const verification = db.collection("barberVerifications").doc(barberId);
-  const barber = db.collection("barbers").doc(barberId);
   const audit = db.collection("barberVerificationAudit").doc();
   await db.runTransaction(async tx => {
-    const [existing, user, profile] = await Promise.all([
-      tx.get(verification), tx.get(db.collection("users").doc(barberId)), tx.get(barber),
+    const [existing, user] = await Promise.all([
+      tx.get(verification), tx.get(db.collection("users").doc(barberId)),
     ]);
     if (user.get("role") !== "BARBER" || !existing.exists || existing.get("submissionId") !== submissionId) {
       throw new functions.https.HttpsError("failed-precondition", "Verification request is no longer current.");
@@ -97,7 +93,6 @@ export async function manageBarberVerification(input: unknown, context: function
       status: request.decision, reviewedBy: actor,
       reviewedAt: admin.firestore.FieldValue.serverTimestamp(),
     });
-    if (request.decision !== "APPROVED" && profile.exists) tx.update(barber, { isAvailable: false });
     tx.create(audit, {
       actorUid: actor, barberId, operation: request.decision, submissionId,
       timestamp: admin.firestore.FieldValue.serverTimestamp(),
@@ -116,9 +111,8 @@ export async function manageAppointmentStatus(input: unknown, context: functions
   const appointment = db.collection("appointments").doc(id);
   const audit = db.collection("appointmentAudit").doc();
   await db.runTransaction(async tx => {
-    const [user, verification, existing] = await Promise.all([
+    const [user, existing] = await Promise.all([
       tx.get(db.collection("users").doc(uid)),
-      tx.get(db.collection("barberVerifications").doc(uid)),
       tx.get(appointment),
     ]);
     if (user.get("role") !== "BARBER" || !existing.exists || existing.get("barberId") !== uid) {
@@ -138,11 +132,13 @@ export async function manageAppointmentStatus(input: unknown, context: functions
     if (client.get("role") !== "CLIENT") {
       throw new functions.https.HttpsError("failed-precondition", "The client account is unavailable.");
     }
-    if (request.decision === "APPROVED" && verification.get("status") !== "APPROVED") {
-      throw new functions.https.HttpsError("permission-denied", "Administrator verification is required to approve appointments.");
-    }
     if (existing.get("status") !== "PENDING") {
       throw new functions.https.HttpsError("failed-precondition", "This appointment has already been reviewed.");
+    }
+    if (request.decision === "DECLINED") {
+      const lockRef = db.collection("bookingLocks").doc(uid);
+      const lock = await tx.get(lockRef);
+      tx.set(lockRef, { reservations: reservationsFrom(lock.get("reservations")).filter(entry => entry.id !== id) });
     }
     tx.update(appointment, { status: request.decision, statusUpdatedAtMillis: Date.now() });
     tx.create(audit, {

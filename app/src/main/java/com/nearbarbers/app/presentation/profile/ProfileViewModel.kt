@@ -1,24 +1,29 @@
 package com.nearbarbers.app.presentation.profile
 
 import android.net.Uri
+import android.util.Log
 import androidx.lifecycle.viewModelScope
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.Source
 import com.nearbarbers.app.core.base.BaseViewModel
 import com.nearbarbers.app.domain.auth.AuthRepository
 import com.nearbarbers.app.domain.auth.UserRole
 import com.nearbarbers.app.domain.barber.Barber
 import com.nearbarbers.app.domain.barber.BarberCareOption
-import com.nearbarbers.app.domain.barber.BarberRepository
-import com.nearbarbers.app.domain.barber.UpdateBarberServicesUseCase
 import com.nearbarbers.app.domain.booking.Service
 import com.nearbarbers.app.domain.language.AppLanguage
 import com.nearbarbers.app.core.datastore.SettingsDataStore
 import com.nearbarbers.app.domain.core.StorageRepository
+import com.nearbarbers.app.presentation.barber.barberFromDocument
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 import java.util.Locale
 
 data class ProfileUiState(
@@ -32,15 +37,18 @@ data class ProfileUiState(
     val editedBio: String = "",
     val editedProfileImage: String? = null,
     val editedCoverImage: String? = null,
+    val editedGalleryUrls: List<String> = emptyList(),
     val editedCareOptions: Set<BarberCareOption> = emptySet(),
+    val profileReady: Boolean = false,
+    val publicProfileMissing: Boolean = false,
     val saveSuccess: Boolean = false
 )
 
 @HiltViewModel
 class ProfileViewModel @Inject constructor(
     private val authRepository: AuthRepository,
-    private val barberRepository: BarberRepository,
-    private val updateBarberServicesUseCase: UpdateBarberServicesUseCase,
+    private val auth: FirebaseAuth,
+    private val firestore: FirebaseFirestore,
     private val settingsDataStore: SettingsDataStore,
     private val storageRepository: StorageRepository
 ) : BaseViewModel() {
@@ -53,18 +61,23 @@ class ProfileViewModel @Inject constructor(
         observeLanguage()
     }
 
-    private fun loadProfileData() {
+    fun loadProfileData() {
         viewModelScope.launch {
             setLoading(true)
+            clearError()
             val role = authRepository.getUserRoleForCurrentUser()
             val email = authRepository.getCurrentUserEmail()
             val storedName = authRepository.getUserName()
             
-            _uiState.update { it.copy(userRole = role) }
+            _uiState.update { it.copy(userRole = role, profileReady = false, publicProfileMissing = false) }
 
-            if (email != null) {
-                val atIndex = email.indexOf("@")
-                val rawName = if (atIndex != -1) email.substring(0, atIndex) else email
+            if (role == null) {
+                setError("Could not load your account. Check your connection and retry.")
+                setLoading(false)
+                return@launch
+            }
+            if (email != null || role == UserRole.BARBER) {
+                val rawName = email?.substringBefore("@").orEmpty()
                 val defaultName = if (rawName != "") {
                     rawName.substring(0, 1).uppercase(Locale.getDefault()) + rawName.substring(1)
                 } else "User"
@@ -72,9 +85,11 @@ class ProfileViewModel @Inject constructor(
                 val finalName = storedName ?: defaultName
 
                 if (role == UserRole.BARBER) {
-                    barberRepository.getBarbers().onSuccess { barbers ->
-                        val barber = barbers.find { it.email.equals(email, ignoreCase = true) }
-                        if (barber != null) {
+                    try {
+                        val uid = checkNotNull(auth.currentUser?.uid) { "Sign in to edit your profile." }
+                        val document = firestore.collection("barbers").document(uid).get(Source.SERVER).await()
+                        if (document.exists()) {
+                            val barber = barberFromDocument(document, strictServices = true).copy(email = email.orEmpty())
                             _uiState.update { it.copy(
                                 currentBarber = barber,
                                 services = barber.services,
@@ -82,26 +97,22 @@ class ProfileViewModel @Inject constructor(
                                 editedBio = barber.bio,
                                 editedProfileImage = barber.profileImageUrl,
                                 editedCoverImage = barber.coverImageUrl,
-                                editedCareOptions = barber.careOptions
+                                editedGalleryUrls = barber.galleryUrls,
+                                editedCareOptions = barber.careOptions,
+                                profileReady = true
                             ) }
                         } else {
-                            val newBarber = Barber(
-                                id = "temp_${email.hashCode()}",
-                                name = finalName,
-                                specialty = "Professional Barber",
-                                rating = 5.0,
-                                availableSlots = emptyList(),
-                                email = email
-                            )
-                            _uiState.update { it.copy(
-                                currentBarber = newBarber,
-                                services = emptyList(),
-                                editedName = finalName,
-                                editedBio = "",
-                                editedProfileImage = null,
-                                editedCoverImage = null
-                            ) }
+                            _uiState.update { it.copy(currentBarber = null, publicProfileMissing = true) }
                         }
+                    } catch (error: FirebaseFirestoreException) {
+                        Log.e("Profile", "Could not load public profile", error)
+                        setError("Could not load your public profile. Check your connection and retry.")
+                    } catch (error: IllegalArgumentException) {
+                        Log.e("Profile", "Invalid public profile", error)
+                        setError("Could not read your public profile.")
+                    } catch (error: IllegalStateException) {
+                        Log.e("Profile", "Cannot load public profile", error)
+                        setError("Sign in to edit your public profile.")
                     }
                 } else {
                     _uiState.update { it.copy(
@@ -109,13 +120,16 @@ class ProfileViewModel @Inject constructor(
                         currentBarber = Barber(
                             id = "client_user",
                             name = finalName,
-                            email = email,
+                            email = email.orEmpty(),
                             specialty = "",
                             rating = 0.0,
                             availableSlots = emptyList()
-                        )
+                        ),
+                        profileReady = true
                     ) }
                 }
+            } else {
+                setError("Sign in to edit your profile.")
             }
             setLoading(false)
         }
@@ -171,7 +185,9 @@ class ProfileViewModel @Inject constructor(
     }
 
     fun onGalleryImageSelected(uri: Uri) {
-        uploadImage(uri, type = "gallery")
+        if (_uiState.value.editedGalleryUrls.size >= 12) {
+            setError("You can add up to 12 portfolio photos.")
+        } else uploadImage(uri, type = "gallery")
     }
 
     private fun uploadImage(uri: Uri, type: String) {
@@ -187,12 +203,7 @@ class ProfileViewModel @Inject constructor(
                         when (type) {
                             "profile" -> it.copy(editedProfileImage = downloadUrl, isUploading = false)
                             "cover" -> it.copy(editedCoverImage = downloadUrl, isUploading = false)
-                            "gallery" -> it.copy(
-                                currentBarber = it.currentBarber?.copy(
-                                    galleryUrls = it.currentBarber.galleryUrls + downloadUrl
-                                ),
-                                isUploading = false
-                            )
+                            "gallery" -> it.copy(editedGalleryUrls = it.editedGalleryUrls + downloadUrl, isUploading = false)
                             else -> it.copy(isUploading = false)
                         }
                     }
@@ -237,18 +248,41 @@ class ProfileViewModel @Inject constructor(
 
     fun saveChanges() {
         val currentState = _uiState.value
-        val currentBarber = currentState.currentBarber ?: return
-        
-        if (currentState.editedName.trim().isBlank()) {
-            setError("Nickname cannot be empty")
+        if (currentState.isSaving || currentState.isUploading || !currentState.profileReady) return
+        val currentBarber = currentState.currentBarber
+        if (currentBarber == null) {
+            setError("Could not load your profile. Retry.")
+            return
+        }
+        val name = currentState.editedName.trim()
+        if (name.isBlank() || name.length > 80 ||
+            (currentState.editedBio != currentBarber.bio && currentState.editedBio.length > 2000)) {
+            setError("Enter a nickname of up to 80 characters and a bio of up to 2000 characters.")
+            return
+        }
+        fun validUrl(url: String?): Boolean = url == null ||
+            (url.length <= 2048 && url.startsWith("https://", ignoreCase = false) && url.length > 8)
+        if ((currentState.editedProfileImage != currentBarber.profileImageUrl && !validUrl(currentState.editedProfileImage)) ||
+            (currentState.editedCoverImage != currentBarber.coverImageUrl && !validUrl(currentState.editedCoverImage)) ||
+            (currentState.editedGalleryUrls != currentBarber.galleryUrls &&
+                (currentState.editedGalleryUrls.size > 12 || currentState.editedGalleryUrls.any { !validUrl(it) }))) {
+            setError("Photo URLs must use HTTPS and the portfolio can contain up to 12 photos.")
+            return
+        }
+        if (currentState.services != currentBarber.services && (currentState.services.size > 20 || currentState.services.any {
+                it.name.isBlank() || it.name.length > 80 || !it.price.isFinite() ||
+                    it.price < 0 || it.price > 100000 || it.durationMinutes !in 1..1440 || !validUrl(it.imageUrl)
+            })) {
+            setError("Check your services: use valid names, prices, and durations, with at most 20 services.")
             return
         }
 
         val updatedBarber = currentBarber.copy(
-            name = currentState.editedName,
+            name = name,
             bio = if (currentState.userRole == UserRole.BARBER) currentState.editedBio else "",
             profileImageUrl = currentState.editedProfileImage,
             coverImageUrl = currentState.editedCoverImage,
+            galleryUrls = currentState.editedGalleryUrls,
             services = if (currentState.userRole == UserRole.BARBER) currentState.services else emptyList(),
             careOptions = if (currentState.userRole == UserRole.BARBER) currentState.editedCareOptions else emptySet()
         )
@@ -256,31 +290,62 @@ class ProfileViewModel @Inject constructor(
         viewModelScope.launch {
             clearError()
             _uiState.update { it.copy(isSaving = true, saveSuccess = false) }
-            
-            // Update auth repository name
-            authRepository.updateUserName(currentState.editedName)
-            
             if (currentState.userRole == UserRole.BARBER) {
-                barberRepository.updateBarber(updatedBarber)
-                    .onSuccess {
-                        _uiState.update { it.copy(
-                            isSaving = false, 
-                            currentBarber = updatedBarber,
-                            editedName = updatedBarber.name,
-                            saveSuccess = true
-                        ) }
+                val uid = auth.currentUser?.uid
+                if (uid == null || uid != currentBarber.id) {
+                    _uiState.update { it.copy(isSaving = false) }
+                    setError("Sign in again to save your profile.")
+                    return@launch
+                }
+                val changes = mutableMapOf<String, Any?>()
+                if (updatedBarber.name != currentBarber.name) changes["name"] = updatedBarber.name
+                if (updatedBarber.bio != currentBarber.bio) changes["bio"] = updatedBarber.bio
+                if (updatedBarber.profileImageUrl != currentBarber.profileImageUrl) changes["profileImageUrl"] = updatedBarber.profileImageUrl
+                if (updatedBarber.coverImageUrl != currentBarber.coverImageUrl) changes["coverImageUrl"] = updatedBarber.coverImageUrl
+                if (updatedBarber.galleryUrls != currentBarber.galleryUrls) changes["portfolioImageUrls"] = updatedBarber.galleryUrls
+                if (updatedBarber.careOptions != currentBarber.careOptions) {
+                    changes["isAtShop"] = BarberCareOption.AT_SHOP in updatedBarber.careOptions
+                    changes["acceptsWalkIns"] = BarberCareOption.WALK_INS in updatedBarber.careOptions
+                    changes["inclusiveCareOptions"] = updatedBarber.careOptions
+                        .filter { it != BarberCareOption.AT_SHOP && it != BarberCareOption.WALK_INS }.map { it.name }
+                }
+                if (updatedBarber.services != currentBarber.services) {
+                    changes["publicServices"] = updatedBarber.services.map { service ->
+                        mapOf("name" to service.name.trim(), "price" to service.price,
+                            "durationMinutes" to service.durationMinutes, "imageUrl" to service.imageUrl)
                     }
-                    .onFailure { error ->
-                        _uiState.update { it.copy(isSaving = false) }
-                        setError(error.message ?: "Failed to save profile changes")
+                }
+                try {
+                    if (changes.isNotEmpty()) {
+                        val profile = firestore.collection("barbers").document(uid)
+                        val user = firestore.collection("users").document(uid)
+                        firestore.runTransaction { transaction ->
+                            check(transaction.get(profile).exists()) { "Public profile no longer exists" }
+                            transaction.update(profile, changes)
+                            if ("name" in changes) transaction.update(user, "name", name)
+                        }.await()
                     }
+                    _uiState.update { it.copy(isSaving = false, currentBarber = updatedBarber, editedName = name, saveSuccess = true) }
+                } catch (error: FirebaseFirestoreException) {
+                    Log.e("Profile", "Failed to save public profile", error)
+                    _uiState.update { it.copy(isSaving = false) }
+                    setError("Could not save your public profile. Check your connection and retry.")
+                } catch (error: IllegalStateException) {
+                    Log.e("Profile", "Public profile changed", error)
+                    _uiState.update { it.copy(isSaving = false) }
+                    setError("Your public profile is no longer available. Return to the dashboard.")
+                }
             } else {
-                _uiState.update { it.copy(
-                    isSaving = false,
-                    currentBarber = updatedBarber,
-                    editedName = updatedBarber.name,
-                    saveSuccess = true
-                ) }
+                authRepository.updateUserName(name).fold(
+                    onSuccess = {
+                        _uiState.update { it.copy(isSaving = false, currentBarber = updatedBarber, editedName = name, saveSuccess = true) }
+                    },
+                    onFailure = { error ->
+                        Log.e("Profile", "Failed to save account name", error)
+                        _uiState.update { it.copy(isSaving = false) }
+                        setError("Could not save your profile. Check your connection and retry.")
+                    }
+                )
             }
         }
     }

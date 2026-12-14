@@ -4,6 +4,8 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Source
+import com.nearbarbers.app.domain.barber.Barber
+import com.nearbarbers.app.presentation.barber.barberFromDocument
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.net.URI
 import java.net.URISyntaxException
@@ -21,7 +23,8 @@ data class AcademyItem(
     val location: String,
     val dateLabel: String,
     val actionUrl: String,
-    val order: Long
+    val order: Long,
+    val teacherId: String? = null
 ) {
     companion object {
         fun fromData(id: String, data: Map<String, Any>): AcademyItem {
@@ -47,6 +50,11 @@ data class AcademyItem(
             }
             requireHttps(actionUrl, "link")
             requireHttps(imageUrl, "image URL")
+            val teacherId = if ("teacherId" in data) {
+                val value = requireNotNull(data["teacherId"] as? String) { "Invalid academy teacher ID" }
+                require(value.isNotBlank() && '/' !in value) { "Invalid academy teacher ID" }
+                value
+            } else null
             return AcademyItem(
                 id = id,
                 type = type,
@@ -57,7 +65,8 @@ data class AcademyItem(
                 location = string("location"),
                 dateLabel = string("dateLabel"),
                 actionUrl = actionUrl,
-                order = requireNotNull(data["order"] as? Long) { "Invalid academy order" }
+                order = requireNotNull(data["order"] as? Long) { "Invalid academy order" },
+                teacherId = teacherId
             )
         }
     }
@@ -84,6 +93,8 @@ class AcademyViewModel @Inject constructor(
 ) : ViewModel() {
     private val _uiState = MutableStateFlow<AcademyUiState>(AcademyUiState.Loading)
     val uiState: StateFlow<AcademyUiState> = _uiState
+    private val _loadingTeacherProfile = MutableStateFlow(false)
+    val loadingTeacherProfile: StateFlow<Boolean> = _loadingTeacherProfile
 
     init {
         refresh()
@@ -104,10 +115,33 @@ class AcademyViewModel @Inject constructor(
                     Log.e("AcademyViewModel", "Invalid academy content", error)
                     _uiState.value = AcademyUiState.Error
                 }
+
             }
             .addOnFailureListener { error ->
                 Log.e("AcademyViewModel", "Failed to load academy content", error)
                 _uiState.value = AcademyUiState.Error
+            }
+    }
+
+    fun openTeacherProfile(teacherId: String, onResult: (Result<Barber>) -> Unit) {
+        if (_loadingTeacherProfile.value) return
+        _loadingTeacherProfile.value = true
+        firestore.collection("barbers").document(teacherId).get(Source.SERVER)
+            .addOnSuccessListener { document ->
+                _loadingTeacherProfile.value = false
+                val result = try {
+                    require(document.exists()) { "Teacher profile not found" }
+                    Result.success(barberFromDocument(document))
+                } catch (error: IllegalArgumentException) {
+                    Log.e("AcademyViewModel", "Could not read teacher profile", error)
+                    Result.failure(error)
+                }
+                onResult(result)
+            }
+            .addOnFailureListener { error ->
+                _loadingTeacherProfile.value = false
+                Log.e("AcademyViewModel", "Failed to load teacher profile", error)
+                onResult(Result.failure(error))
             }
     }
 }

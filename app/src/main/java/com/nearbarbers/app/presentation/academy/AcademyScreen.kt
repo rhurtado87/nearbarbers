@@ -78,6 +78,7 @@ import com.nearbarbers.app.R
 import com.nearbarbers.app.core.components.NearBarbersTopBar
 import com.nearbarbers.app.core.localization.LocalAppLanguage
 import com.nearbarbers.app.domain.language.AppLanguage
+import com.nearbarbers.app.domain.barber.Barber
 
 private val AcademyGreen = Color(0xFF30E577)
 private val AcademyBackground = Color(0xFF080B09)
@@ -92,11 +93,13 @@ fun AcademyScreen(
     onNavigateToHistory: () -> Unit,
     onNavigateToShop: () -> Unit,
     onNavigateToAcademy: () -> Unit,
+    onViewTeacherProfile: (Barber) -> Unit,
     onLogout: () -> Unit,
     viewModel: AcademyViewModel = hiltViewModel()
 ) {
     val isSpanish = LocalAppLanguage.current == AppLanguage.SPANISH
     val uiState by viewModel.uiState.collectAsState()
+    val loadingTeacherProfile by viewModel.loadingTeacherProfile.collectAsState()
     var selectedType by rememberSaveable { mutableStateOf("ALL") }
     var search by rememberSaveable { mutableStateOf("") }
     val context = LocalContext.current
@@ -104,7 +107,7 @@ fun AcademyScreen(
     Scaffold(
         topBar = {
             NearBarbersTopBar(
-                title = "Academy NB",
+                title = "NearBarber Academy",
                 onNavigateBack = onNavigateBack,
                 onNavigateToHome = onNavigateToHome,
                 onNavigateToDashboard = onNavigateToDashboard,
@@ -220,7 +223,19 @@ fun AcademyScreen(
                             }
                         } else {
                             items(filtered, key = { it.id }) { item ->
-                                AcademyCard(item, isSpanish) {
+                                AcademyCard(item, isSpanish, loadingTeacherProfile, onViewTeacher = {
+                                    item.teacherId?.let { teacherId ->
+                                        viewModel.openTeacherProfile(teacherId) { result ->
+                                            result.onSuccess(onViewTeacherProfile).onFailure {
+                                                Toast.makeText(
+                                                    context,
+                                                    if (isSpanish) "No se pudo cargar el perfil del docente." else "Could not load the teacher's profile.",
+                                                    Toast.LENGTH_LONG
+                                                ).show()
+                                            }
+                                        }
+                                    }
+                                }, onOpen = {
                                     val message = if (isSpanish) "No se pudo abrir el enlace." else "Could not open the link."
                                     try {
                                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.actionUrl)))
@@ -229,7 +244,7 @@ fun AcademyScreen(
                                     } catch (error: SecurityException) {
                                         Toast.makeText(context, message, Toast.LENGTH_LONG).show()
                                     }
-                                }
+                                })
                             }
                         }
                     }
@@ -320,7 +335,13 @@ private fun AcademyCategories(selected: String, isSpanish: Boolean, onSelect: (S
 }
 
 @Composable
-private fun AcademyCard(item: AcademyItem, isSpanish: Boolean, onOpen: () -> Unit) {
+private fun AcademyCard(
+    item: AcademyItem,
+    isSpanish: Boolean,
+    loadingTeacherProfile: Boolean,
+    onViewTeacher: () -> Unit,
+    onOpen: () -> Unit
+) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -351,6 +372,18 @@ private fun AcademyCard(item: AcademyItem, isSpanish: Boolean, onOpen: () -> Uni
             if (item.description.isNotBlank()) Text(item.description, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
             if (item.location.isNotBlank()) AcademyMetadata(Icons.Default.LocationOn, item.location)
             if (item.dateLabel.isNotBlank()) AcademyMetadata(Icons.Default.Event, item.dateLabel)
+            if (item.teacherId != null) {
+                OutlinedButton(
+                    onClick = onViewTeacher,
+                    enabled = !loadingTeacherProfile,
+                    modifier = Modifier.fillMaxWidth(),
+                    border = BorderStroke(1.dp, AcademyGreen),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = AcademyGreen),
+                    contentPadding = PaddingValues(horizontal = 6.dp)
+                ) {
+                    Text(if (isSpanish) "Ver docente" else "View teacher", style = MaterialTheme.typography.labelMedium)
+                }
+            }
             if (item.actionUrl.isNotEmpty()) {
                 OutlinedButton(
                     onClick = onOpen,

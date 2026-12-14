@@ -14,20 +14,20 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.nearbarbers.app.core.localization.LocalAppLanguage
 import com.nearbarbers.app.domain.language.AppLanguage
-import com.nearbarbers.app.presentation.barber.BarberVerificationViewModel
 import java.text.DateFormat
+import java.util.TimeZone
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppointmentsScreen(
     onBack: () -> Unit,
-    viewModel: AppointmentsViewModel = hiltViewModel(),
-    verification: BarberVerificationViewModel = hiltViewModel()
+    isClient: Boolean = false,
+    viewModel: AppointmentsViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsState()
-    val verificationState by verification.uiState.collectAsState()
     val spanish = LocalAppLanguage.current == AppLanguage.SPANISH
     var pendingDecision by remember { mutableStateOf<Pair<AppointmentItem, String>?>(null) }
+    LaunchedEffect(isClient) { viewModel.activate(isClient) }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -38,17 +38,6 @@ fun AppointmentsScreen(
         containerColor = Color(0xFF121212)
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (verificationState.status != "APPROVED") {
-                Text(
-                    if (spanish) "Se necesita verificación administrativa para aprobar citas."
-                    else "Administrator verification is required to approve appointments.",
-                    color = Color.LightGray
-                )
-            }
-            verificationState.error?.let {
-                Text(it, color = Color(0xFFFF8A80))
-                TextButton(onClick = verification::refresh) { Text(if (spanish) "Reintentar verificación" else "Retry verification") }
-            }
             state.error?.let {
                 Text(it, color = Color(0xFFFF8A80))
                 TextButton(onClick = viewModel::refresh) { Text(if (spanish) "Reintentar" else "Retry") }
@@ -63,17 +52,29 @@ fun AppointmentsScreen(
                             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(item.client, fontWeight = FontWeight.Bold)
                                 Text(item.service)
-                                Text(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(item.startsAt.toDate()))
-                                Text("${if (spanish) "Estado" else "Status"}: ${item.status}")
-                                if (item.status == "PENDING") {
+                                Text(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(item.startsAt.toDate()) +
+                                    " (${TimeZone.getDefault().id})")
+                                val status = when (item.status) {
+                                    "PENDING" -> if (spanish) "Pendiente de aprobación" else "Pending approval"
+                                    "APPROVED" -> if (spanish) "Confirmada" else "Confirmed"
+                                    "DECLINED" -> if (spanish) "Rechazada" else "Declined"
+                                    "CANCELLED" -> if (spanish) "Cancelada" else "Cancelled"
+                                    else -> if (spanish) "Completada" else "Completed"
+                                }
+                                Text("${if (spanish) "Estado" else "Status"}: $status")
+                                if (!isClient && item.status == "PENDING") {
                                     Row {
                                         TextButton(
-                                            enabled = !state.saving && !verificationState.loading && verificationState.error == null &&
-                                                verificationState.status == "APPROVED",
+                                            enabled = !state.saving,
                                             onClick = { pendingDecision = item to "APPROVED" }
                                         ) { Text(if (spanish) "Aprobar" else "Approve") }
                                         TextButton(enabled = !state.saving, onClick = { pendingDecision = item to "DECLINED" }) {
                                             Text(if (spanish) "Rechazar" else "Decline")
+                                        }
+                                        if (isClient && item.status in setOf("PENDING", "APPROVED")) {
+                                            TextButton(enabled = !state.saving, onClick = { pendingDecision = item to "CANCELLED" }) {
+                                                Text(if (spanish) "Cancelar cita" else "Cancel appointment")
+                                            }
                                         }
                                     }
                                 }
@@ -90,7 +91,10 @@ fun AppointmentsScreen(
             title = { Text(if (spanish) "Confirmar cita" else "Confirm appointment decision") },
             text = { Text("${item.client}: $decision") },
             confirmButton = {
-                TextButton(onClick = { pendingDecision = null; viewModel.decide(item.id, decision) }) {
+                TextButton(onClick = {
+                    pendingDecision = null
+                    if (decision == "CANCELLED") viewModel.cancel(item.id) else viewModel.decide(item.id, decision)
+                }) {
                     Text(if (spanish) "Confirmar" else "Confirm")
                 }
             },
